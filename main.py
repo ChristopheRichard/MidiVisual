@@ -2,13 +2,23 @@ import mido
 import pygame
 import random
 import math
-from config import PARAMS, PALETTE_SCRIABINE
+from queue import Empty, SimpleQueue
+from time import perf_counter
+from config import PARAMS
+from palette import PALETTES
+from pulse import PulseTracker
 from ui_reglages import PanneauReglages
 
 
 # --- 1. CONNEXION AU CLAVIER MIDI (Entrée physique + Relais vers Pianoteq) ---
+if PARAMS["palette_active"] not in PALETTES:
+    raise ValueError(f"Palette inconnue dans config.py : {PARAMS['palette_active']}")
+
 in_ports = mido.get_input_names()
 print("Ports d'entrée disponibles :", in_ports)
+
+if not in_ports:
+    raise SystemExit("Aucun port MIDI d'entrée disponible. Connectez le clavier puis relancez l'application.")
 
 if PARAMS["port_clavier"]:
     port_clavier = next((p for p in in_ports if PARAMS["port_clavier"].lower() in p.lower()), in_ports[0])
@@ -25,7 +35,7 @@ outport = mido.open_output(port_audio) if port_audio else None
 print(f"Clavier lu : {port_clavier}  --->  Son envoyé vers : {port_audio}")
 
 notes_state = {
-    i: {"active": False, "energie": 0.0, "velocite": 0.0, "x": 0.0, "y": 0.0, "vx": 0.0, "vy": 0.0}
+    i: {"active": False, "sustain": False, "energie": 0.0, "velocite": 0.0, "x": 0.0, "y": 0.0, "vx": 0.0, "vy": 0.0}
     for i in range(128)
 }
 
@@ -33,6 +43,10 @@ pedales_state = {
     "sustain": False,   # CC 64
     "una_corda": False, # CC 67
 }
+
+pulse_tracker = PulseTracker(PARAMS["tempo_pulsation"])
+pulse_onsets = SimpleQueue()
+
 
 def midi_callback(msg):
     # 1. Relais immédiat vers Pianoteq
@@ -46,6 +60,8 @@ def midi_callback(msg):
                 pedales_state["sustain"] = True
             elif msg.value <= PARAMS["seuil_pedale_off"]:
                 pedales_state["sustain"] = False
+                for note_data in notes_state.values():
+                    note_data["sustain"] = False
         elif msg.control == 67:
             if msg.value >= PARAMS["seuil_pedale_on"]:
                 pedales_state["una_corda"] = True
@@ -54,6 +70,7 @@ def midi_callback(msg):
 
     # 3. Analyse des notes pour Pygame
     elif msg.type == 'note_on' and msg.velocity > 0:
+        pulse_onsets.put(perf_counter())
         n = msg.note
         vel_norm = msg.velocity / 127.0
         plage_notes = max(1, PARAMS["note_max"] - PARAMS["note_min"])
@@ -65,6 +82,7 @@ def midi_callback(msg):
         disp_y = PARAMS["dispersion_y"]
 
         notes_state[n]["active"] = True
+        notes_state[n]["sustain"] = False
         notes_state[n]["velocite"] = vel_norm
         notes_state[n]["energie"] = 1.0
         notes_state[n]["x"] = marge + ratio_x * (largeur - 2 * marge)
@@ -74,6 +92,7 @@ def midi_callback(msg):
 
     elif msg.type == 'note_off' or (msg.type == 'note_on' and msg.velocity == 0):
         notes_state[msg.note]["active"] = False
+        notes_state[msg.note]["sustain"] = pedales_state["sustain"]
 
 inport = mido.open_input(port_clavier, callback=midi_callback)
 
@@ -87,20 +106,46 @@ clock = pygame.time.Clock()
 voile_fondu = pygame.Surface((PARAMS["largeur"], PARAMS["hauteur"]))
 voile_fondu.fill(PARAMS["couleur_fond"])
 
+rayon_surface_max = max(5, int(PARAMS["rayon_min_aigu"] + PARAMS["rayon_max_grave"]))
+surf_note = pygame.Surface((rayon_surface_max * 2, rayon_surface_max * 2), pygame.SRCALPHA)
+
 # --- 3. BOUCLE DE RENDU ---
 running = True
 temps = 0.0
 
 panneau_ui = PanneauReglages()
+pulse_font = pygame.font.SysFont("segoeui", 15, bold=True)
+last_frame_time = perf_counter()
 
 
 try:
     while running:
+        frame_time = perf_counter()
+        delta_time = min(0.1, max(0.0, frame_time - last_frame_time))
+        last_frame_time = frame_time
+
+        while True:
+            try:
+                pulse_tracker.note_on(pulse_onsets.get_nowait())
+            except Empty:
+                break
+
+        pulse_phase, pulse_value, pulse_bpm, pulse_auto = pulse_tracker.update(
+            delta_time,
+            frame_time,
+            PARAMS["tempo_pulsation"],
+        )
+        motion_amount = max(0.0, min(1.0, PARAMS["intensite_pulsation"]))
+        pulse_angle = math.sin(pulse_phase * 2.0 * math.pi) * 0.035 * motion_amount
+        pulse_zoom = 1.0 + 0.055 * motion_amount * pulse_value
+        pulse_sway_x = math.sin(pulse_phase * 2.0 * math.pi) * 18.0 * motion_amount
+        pulse_sway_y = math.cos(pulse_phase * 2.0 * math.pi) * 12.0 * motion_amount
+
         temps += PARAMS["vitesse_temps"]
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
-             running = False
-        panneau_ui.gerer_evenement(event)
+                running = False
+            panneau_ui.gerer_evenement(event)
 
         voile_fondu.set_alpha(PARAMS["alpha_fondu"])
         screen.blit(voile_fondu, (0, 0))
@@ -113,7 +158,7 @@ try:
         # D'abord les notes relâchées, puis les notes tenues (ou maintenues au sustain) au premier plan
         notes_a_dessiner = sorted(
             range(128),
-            key=lambda n: (notes_state[n]["active"] or sustain_actif, n)
+            key=lambda n: (notes_state[n]["active"] or notes_state[n]["sustain"], n)
         )
 
         for note in notes_a_dessiner:
@@ -122,7 +167,7 @@ try:
             # 1. Enveloppe avec prise en compte de la pédale Sustain (CC 64)
             if data["active"]:
                 data["energie"] *= PARAMS["amortissement_tenu"]
-            elif sustain_actif:
+            elif data["sustain"]:
                 data["energie"] *= PARAMS["amortissement_sustain"]
             else:
                 data["energie"] *= PARAMS["amortissement_relache"]
@@ -131,6 +176,12 @@ try:
                 facteur_vitesse = PARAMS["sourdine_vitesse"] if una_corda_actif else 1.0
                 data["x"] += (data["vx"] + math.sin(temps + note) * PARAMS["amplitude_ondulation"]) * facteur_vitesse
                 data["y"] += data["vy"] * facteur_vitesse
+                centre_x = PARAMS["largeur"] / 2
+                centre_y = PARAMS["hauteur"] / 2
+                dx = data["x"] - centre_x
+                dy = data["y"] - centre_y
+                x_rendu = centre_x + dx * pulse_zoom - dy * pulse_angle + pulse_sway_x
+                y_rendu = centre_y + dx * pulse_angle + dy * pulse_zoom + pulse_sway_y
 
                 # Taille exponentielle selon l'octave
                 ratio_grave = max(0.0, min(1.0, (PARAMS["note_max"] - note) / plage_notes))
@@ -139,7 +190,7 @@ try:
                 rayon = max(5, int(rayon_octave * facteur_fin))
 
                 # 2. Courbe de vélocité nerveuse + Boost Fortissimo (vélocité > 110)
-                r_base, g_base, b_base = PALETTE_SCRIABINE[note % 12]
+                r_base, g_base, b_base = PALETTES[PARAMS["palette_active"]][note % 12]
                 vel_courbe = data["velocite"] ** PARAMS["exposant_velocite"]
                 b_min = PARAMS["brightness_min"]
                 brightness = b_min + (1.0 - b_min) * vel_courbe
@@ -164,12 +215,20 @@ try:
                     r_coeur, g_coeur, b_coeur = r, g, b
 
                 taille = rayon * 2
-                surf_note = pygame.Surface((taille, taille), pygame.SRCALPHA)
+                zone_note = pygame.Rect(
+                    rayon_surface_max - rayon,
+                    rayon_surface_max - rayon,
+                    taille,
+                    taille,
+                )
+                surf_note.set_clip(zone_note)
+                surf_note.fill((0, 0, 0, 0), zone_note)
 
                 facteur_transp = PARAMS["attenuation_grand_cercle"] if rayon > PARAMS["seuil_grand_cercle"] else 1.0
                 alpha_base = int((PARAMS["alpha_base_min"] + PARAMS["alpha_base_max"] * vel_courbe) * data["energie"] * facteur_transp)
                 if una_corda_actif:
                     alpha_base = int(alpha_base * PARAMS["sourdine_brightness"])
+                alpha_base = int(alpha_base * (1.0 + 0.25 * motion_amount * pulse_value))
 
                                 # Nombre de couches proportionnel au rayon (5 dans l'aigu -> 11 dans le grave)
                 r_min_ref = PARAMS.get("rayon_min_aigu", 24)
@@ -193,11 +252,27 @@ try:
                         bc = max(0, min(255, int(b + (b_coeur - b) * (t ** 2))))
 
                         if alpha_couche > 0:
-                            pygame.draw.circle(surf_note, (rc, gc, bc, alpha_couche), (rayon, rayon), rayon_couche)
+                            pygame.draw.circle(
+                                surf_note,
+                                (rc, gc, bc, alpha_couche),
+                                (rayon_surface_max, rayon_surface_max),
+                                rayon_couche,
+                            )
 
-                    screen.blit(surf_note, (int(data["x"] - rayon), int(data["y"] - rayon)))
+                    screen.blit(
+                        surf_note,
+                        (int(x_rendu - rayon), int(y_rendu - rayon)),
+                        zone_note,
+                    )
+                surf_note.set_clip(None)
 
         panneau_ui.dessiner(screen, pedales_state)
+        pulse_label = pulse_font.render(
+            f"{pulse_bpm:.0f} BPM  {'AUTO' if pulse_auto else 'MANUEL'}",
+            True,
+            (190, 210, 255),
+        )
+        screen.blit(pulse_label, (PARAMS["largeur"] - pulse_label.get_width() - 14, 12))
         pygame.display.flip()
 
         clock.tick(PARAMS["fps"])

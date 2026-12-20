@@ -1,0 +1,76 @@
+import unittest
+from unittest.mock import mock_open, patch
+
+import pygame
+
+from config import PARAMS
+from palette import PALETTES
+from ui_reglages import PanneauReglages
+
+
+class PaletteTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        pygame.font.init()
+
+    @classmethod
+    def tearDownClass(cls):
+        pygame.font.quit()
+
+    def setUp(self):
+        self.palette_originale = PARAMS["palette_active"]
+        self.addCleanup(PARAMS.__setitem__, "palette_active", self.palette_originale)
+
+    def test_palettes_cover_all_pitch_classes_with_rgb_values(self):
+        for palette in PALETTES.values():
+            self.assertEqual(set(palette), set(range(12)))
+            for couleur in palette.values():
+                self.assertEqual(len(couleur), 3)
+                self.assertTrue(all(0 <= canal <= 255 for canal in couleur))
+
+    def test_tab_panel_can_select_and_draw_a_palette(self):
+        panneau = PanneauReglages()
+        panneau.gerer_evenement(
+            pygame.event.Event(
+                pygame.MOUSEBUTTONDOWN,
+                button=1,
+                pos=panneau.palette_selector_rect.center,
+            )
+        )
+        second_option = panneau.palette_option_rects[1]
+        panneau.gerer_evenement(
+            pygame.event.Event(
+                pygame.MOUSEBUTTONDOWN,
+                button=1,
+                pos=second_option.center,
+            )
+        )
+
+        self.assertEqual(PARAMS["palette_active"], panneau.palette_names[1])
+        self.assertLessEqual(
+            panneau.y_bouton_save + 32,
+            PARAMS["hauteur"],
+        )
+        panneau.dessiner(
+            pygame.Surface((panneau.largeur, PARAMS["hauteur"])),
+            {"sustain": False, "una_corda": False},
+        )
+
+    def test_saving_settings_keeps_palette_choice_without_serializing_palettes(self):
+        PARAMS["palette_active"] = "Contraste max"
+        panneau = PanneauReglages()
+        file_mock = mock_open()
+
+        with patch("ui_reglages.Path.open", file_mock):
+            panneau.sauvegarder_config()
+
+        contenu = "".join(
+            call.args[0]
+            for call in file_mock().write.call_args_list
+        )
+        self.assertIn("'palette_active': 'Contraste max'", contenu)
+        self.assertNotIn("PALETTE_SCRIABINE", contenu)
+
+
+if __name__ == "__main__":
+    unittest.main()
