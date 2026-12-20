@@ -1,0 +1,209 @@
+import mido
+import pygame
+import random
+import math
+from config import PARAMS, PALETTE_SCRIABINE
+from ui_reglages import PanneauReglages
+
+
+# --- 1. CONNEXION AU CLAVIER MIDI (Entrée physique + Relais vers Pianoteq) ---
+in_ports = mido.get_input_names()
+print("Ports d'entrée disponibles :", in_ports)
+
+if PARAMS["port_clavier"]:
+    port_clavier = next((p for p in in_ports if PARAMS["port_clavier"].lower() in p.lower()), in_ports[0])
+else:
+    port_clavier = next(
+        (p for p in in_ports if PARAMS["port_sortie_audio"] not in p and "MOTU" not in p),
+        in_ports[0]
+    )
+
+out_ports = mido.get_output_names()
+port_audio = next((p for p in out_ports if PARAMS["port_sortie_audio"] in p), None)
+outport = mido.open_output(port_audio) if port_audio else None
+
+print(f"Clavier lu : {port_clavier}  --->  Son envoyé vers : {port_audio}")
+
+notes_state = {
+    i: {"active": False, "energie": 0.0, "velocite": 0.0, "x": 0.0, "y": 0.0, "vx": 0.0, "vy": 0.0}
+    for i in range(128)
+}
+
+pedales_state = {
+    "sustain": False,   # CC 64
+    "una_corda": False, # CC 67
+}
+
+def midi_callback(msg):
+    # 1. Relais immédiat vers Pianoteq
+    if outport:
+        outport.send(msg)
+
+    # 2. Écoute des pédales (CC 64 = Sustain, CC 67 = Una Corda)
+    if msg.type == 'control_change':
+        if msg.control == 64:
+            if msg.value >= PARAMS["seuil_pedale_on"]:
+                pedales_state["sustain"] = True
+            elif msg.value <= PARAMS["seuil_pedale_off"]:
+                pedales_state["sustain"] = False
+        elif msg.control == 67:
+            if msg.value >= PARAMS["seuil_pedale_on"]:
+                pedales_state["una_corda"] = True
+            elif msg.value <= PARAMS["seuil_pedale_off"]:
+                pedales_state["una_corda"] = False
+
+    # 3. Analyse des notes pour Pygame
+    elif msg.type == 'note_on' and msg.velocity > 0:
+        n = msg.note
+        vel_norm = msg.velocity / 127.0
+        plage_notes = max(1, PARAMS["note_max"] - PARAMS["note_min"])
+        ratio_x = max(0.0, min(1.0, (n - PARAMS["note_min"]) / plage_notes))
+
+        largeur = PARAMS["largeur"]
+        hauteur = PARAMS["hauteur"]
+        marge = PARAMS["marge_x"]
+        disp_y = PARAMS["dispersion_y"]
+
+        notes_state[n]["active"] = True
+        notes_state[n]["velocite"] = vel_norm
+        notes_state[n]["energie"] = 1.0
+        notes_state[n]["x"] = marge + ratio_x * (largeur - 2 * marge)
+        notes_state[n]["y"] = hauteur * PARAMS["position_y_base"] + random.uniform(-disp_y, disp_y)
+        notes_state[n]["vx"] = random.uniform(-PARAMS["vitesse_x_max"], PARAMS["vitesse_x_max"])
+        notes_state[n]["vy"] = random.uniform(PARAMS["vitesse_y_min"], PARAMS["vitesse_y_max"])
+
+    elif msg.type == 'note_off' or (msg.type == 'note_on' and msg.velocity == 0):
+        notes_state[msg.note]["active"] = False
+
+inport = mido.open_input(port_clavier, callback=midi_callback)
+
+
+# --- 2. INITIALISATION GRAPHIQUE ---
+pygame.init()
+screen = pygame.display.set_mode((PARAMS["largeur"], PARAMS["hauteur"]))
+pygame.display.set_caption("Visualiseur MIDI - Scriabine")
+clock = pygame.time.Clock()
+
+voile_fondu = pygame.Surface((PARAMS["largeur"], PARAMS["hauteur"]))
+voile_fondu.fill(PARAMS["couleur_fond"])
+
+# --- 3. BOUCLE DE RENDU ---
+running = True
+temps = 0.0
+
+panneau_ui = PanneauReglages()
+
+
+try:
+    while running:
+        temps += PARAMS["vitesse_temps"]
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+             running = False
+        panneau_ui.gerer_evenement(event)
+
+        voile_fondu.set_alpha(PARAMS["alpha_fondu"])
+        screen.blit(voile_fondu, (0, 0))
+
+        plage_notes = max(1, PARAMS["note_max"] - PARAMS["note_min"])
+        sustain_actif = pedales_state["sustain"]
+        una_corda_actif = pedales_state["una_corda"]
+  
+
+        # D'abord les notes relâchées, puis les notes tenues (ou maintenues au sustain) au premier plan
+        notes_a_dessiner = sorted(
+            range(128),
+            key=lambda n: (notes_state[n]["active"] or sustain_actif, n)
+        )
+
+        for note in notes_a_dessiner:
+            data = notes_state[note]
+
+            # 1. Enveloppe avec prise en compte de la pédale Sustain (CC 64)
+            if data["active"]:
+                data["energie"] *= PARAMS["amortissement_tenu"]
+            elif sustain_actif:
+                data["energie"] *= PARAMS["amortissement_sustain"]
+            else:
+                data["energie"] *= PARAMS["amortissement_relache"]
+
+            if data["energie"] > PARAMS["seuil_energie_visible"]:
+                facteur_vitesse = PARAMS["sourdine_vitesse"] if una_corda_actif else 1.0
+                data["x"] += (data["vx"] + math.sin(temps + note) * PARAMS["amplitude_ondulation"]) * facteur_vitesse
+                data["y"] += data["vy"] * facteur_vitesse
+
+                # Taille exponentielle selon l'octave
+                ratio_grave = max(0.0, min(1.0, (PARAMS["note_max"] - note) / plage_notes))
+                rayon_octave = PARAMS["rayon_min_aigu"] + (ratio_grave ** PARAMS["exposant_octave"]) * PARAMS["rayon_max_grave"]
+                facteur_fin = PARAMS["ratio_taille_min_fin"] + (1.0 - PARAMS["ratio_taille_min_fin"]) * data["energie"]
+                rayon = max(5, int(rayon_octave * facteur_fin))
+
+                # 2. Courbe de vélocité nerveuse + Boost Fortissimo (vélocité > 110)
+                r_base, g_base, b_base = PALETTE_SCRIABINE[note % 12]
+                vel_courbe = data["velocite"] ** PARAMS["exposant_velocite"]
+                b_min = PARAMS["brightness_min"]
+                brightness = b_min + (1.0 - b_min) * vel_courbe
+
+                if una_corda_actif:
+                    brightness *= PARAMS["sourdine_brightness"]
+
+                # Couleur externe (riche et saturée)
+                r = max(0, min(255, int(r_base * brightness)))
+                g = max(0, min(255, int(g_base * brightness)))
+                b = max(0, min(255, int(b_base * brightness)))
+
+                # Cœur incandescent si vélocité > seuil_ff (110) et sans sourdine
+                seuil_ff_norm = PARAMS["seuil_ff"] / 127.0
+                if data["velocite"] > seuil_ff_norm and not una_corda_actif:
+                    intensite_ff = (data["velocite"] - seuil_ff_norm) / (1.0 - seuil_ff_norm)
+                    mix_blanc = intensite_ff * PARAMS["boost_blanc_ff"]
+                    r_coeur = max(0, min(255, int(r + (255 - r) * mix_blanc)))
+                    g_coeur = max(0, min(255, int(g + (255 - g) * mix_blanc)))
+                    b_coeur = max(0, min(255, int(b + (255 - b) * mix_blanc)))
+                else:
+                    r_coeur, g_coeur, b_coeur = r, g, b
+
+                taille = rayon * 2
+                surf_note = pygame.Surface((taille, taille), pygame.SRCALPHA)
+
+                facteur_transp = PARAMS["attenuation_grand_cercle"] if rayon > PARAMS["seuil_grand_cercle"] else 1.0
+                alpha_base = int((PARAMS["alpha_base_min"] + PARAMS["alpha_base_max"] * vel_courbe) * data["energie"] * facteur_transp)
+                if una_corda_actif:
+                    alpha_base = int(alpha_base * PARAMS["sourdine_brightness"])
+
+                                # Nombre de couches proportionnel au rayon (5 dans l'aigu -> 11 dans le grave)
+                r_min_ref = PARAMS.get("rayon_min_aigu", 24)
+                r_max_ref = PARAMS.get("rayon_max_grave", 230)
+                ratio_rayon = max(0.0, min(1.0, (rayon - r_min_ref) / max(1, r_max_ref - r_min_ref)))
+
+                c_min = PARAMS.get("nb_couches_min", 5)
+                c_max = PARAMS.get("nb_couches_max", 11)
+                nb_couches = int(round(c_min + ratio_rayon * (c_max - c_min)))
+
+
+                # Dégradé multi-couches (nb_couches_halo) du bord doux vers le cœur incandescent
+                if alpha_base > 0:
+                    for i in range(nb_couches):
+                        t = i / max(1, nb_couches - 1) if nb_couches > 1 else 1.0
+                        rayon_couche = max(1, int(rayon * (1.0 - t * 0.82)))
+                        alpha_couche = max(0, min(255, int(alpha_base * (0.35 + (t ** 1.6) * 1.9))))
+
+                        rc = max(0, min(255, int(r + (r_coeur - r) * (t ** 2))))
+                        gc = max(0, min(255, int(g + (g_coeur - g) * (t ** 2))))
+                        bc = max(0, min(255, int(b + (b_coeur - b) * (t ** 2))))
+
+                        if alpha_couche > 0:
+                            pygame.draw.circle(surf_note, (rc, gc, bc, alpha_couche), (rayon, rayon), rayon_couche)
+
+                    screen.blit(surf_note, (int(data["x"] - rayon), int(data["y"] - rayon)))
+
+        panneau_ui.dessiner(screen, pedales_state)
+        pygame.display.flip()
+
+        clock.tick(PARAMS["fps"])
+
+finally:
+    if outport:
+        outport.close()
+    inport.close()
+    pygame.quit()
