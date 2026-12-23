@@ -55,6 +55,11 @@ class PaletteTests(unittest.TestCase):
             pygame.Surface((panneau.largeur, PARAMS["hauteur"])),
             {"sustain": False, "una_corda": False},
         )
+        panneau.dessiner(
+            pygame.Surface((panneau.largeur, PARAMS["hauteur"])),
+            {"sustain": False, "una_corda": False},
+            "en",
+        )
 
     def test_saving_settings_keeps_palette_choice_without_serializing_palettes(self):
         PARAMS["palette_active"] = "Contraste max"

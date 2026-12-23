@@ -1,3 +1,6 @@
+import os
+os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
+
 import mido
 import pygame
 import random
@@ -7,12 +10,26 @@ from time import perf_counter
 from config import PARAMS
 from palette import PALETTES
 from pulse import PulseTracker
+from render_shaders import ShadersRenderer
+from menu_application import MenuApplication, normaliser_evenement_souris
+from localization import tr
+from midi_cleanup import fermer_ports_midi
+from midi_file_player import MidiFileDialogError, MidiFilePlayer, choisir_fichier_midi
 from ui_reglages import PanneauReglages
+from visualisation import calculer_volume_global
 
 
 # --- 1. CONNEXION AU CLAVIER MIDI (Entrée physique + Relais vers Pianoteq) ---
 if PARAMS["palette_active"] not in PALETTES:
     raise ValueError(f"Palette inconnue dans config.py : {PARAMS['palette_active']}")
+
+language = PARAMS.get("language", "fr")
+tr(language, "app_title")
+midi_file_output = PARAMS.get("sortie_midi_fichier", "none")
+if midi_file_output not in ("none", "PianoteqIn"):
+    raise ValueError(f"Sortie MIDI fichier inconnue : {midi_file_output}")
+PARAMS["sortie_midi_fichier"] = midi_file_output
+midi_output_unavailable_at_start = False
 
 in_ports = mido.get_input_names()
 print("Ports d'entrée disponibles :", in_ports)
@@ -27,10 +44,15 @@ else:
         (p for p in in_ports if PARAMS["port_sortie_audio"] not in p and "MOTU" not in p),
         in_ports[0]
     )
+PARAMS["port_clavier"] = port_clavier
 
 out_ports = mido.get_output_names()
 port_audio = next((p for p in out_ports if PARAMS["port_sortie_audio"] in p), None)
 outport = mido.open_output(port_audio) if port_audio else None
+if midi_file_output == "PianoteqIn" and outport is None:
+    midi_output_unavailable_at_start = True
+    midi_file_output = "none"
+    PARAMS["sortie_midi_fichier"] = midi_file_output
 
 print(f"Clavier lu : {port_clavier}  --->  Son envoyé vers : {port_audio}")
 
@@ -46,11 +68,14 @@ pedales_state = {
 
 pulse_tracker = PulseTracker(PARAMS["tempo_pulsation"])
 pulse_onsets = SimpleQueue()
+midi_activity = {"messages": 0, "notes_on": 0}
 
 
-def midi_callback(msg):
+def midi_callback(msg, relay_audio=True):
+    midi_activity["messages"] += 1
+
     # 1. Relais immédiat vers Pianoteq
-    if outport:
+    if relay_audio and outport:
         outport.send(msg)
 
     # 2. Écoute des pédales (CC 64 = Sustain, CC 67 = Una Corda)
@@ -68,8 +93,9 @@ def midi_callback(msg):
             elif msg.value <= PARAMS["seuil_pedale_off"]:
                 pedales_state["una_corda"] = False
 
-    # 3. Analyse des notes pour Pygame
+    # 3. Analyse des notes pour la visualisation
     elif msg.type == 'note_on' and msg.velocity > 0:
+        midi_activity["notes_on"] += 1
         pulse_onsets.put(perf_counter())
         n = msg.note
         vel_norm = msg.velocity / 127.0
@@ -99,23 +125,49 @@ inport = mido.open_input(port_clavier, callback=midi_callback)
 
 # --- 2. INITIALISATION GRAPHIQUE ---
 pygame.init()
-screen = pygame.display.set_mode((PARAMS["largeur"], PARAMS["hauteur"]))
-pygame.display.set_caption("Visualiseur MIDI - Scriabine")
+renderer = ShadersRenderer(PARAMS["largeur"], PARAMS["hauteur"])
+pygame.display.set_caption(tr(language, "app_title"))
 clock = pygame.time.Clock()
-
-voile_fondu = pygame.Surface((PARAMS["largeur"], PARAMS["hauteur"]))
-voile_fondu.fill(PARAMS["couleur_fond"])
-
-rayon_surface_max = max(5, int(PARAMS["rayon_min_aigu"] + PARAMS["rayon_max_grave"]))
-surf_note = pygame.Surface((rayon_surface_max * 2, rayon_surface_max * 2), pygame.SRCALPHA)
+surface_ui = pygame.Surface((PARAMS["largeur"], PARAMS["hauteur"]), pygame.SRCALPHA)
 
 # --- 3. BOUCLE DE RENDU ---
 running = True
 temps = 0.0
 
 panneau_ui = PanneauReglages()
+menu_ui = MenuApplication(
+    PARAMS["largeur"],
+    PARAMS["hauteur"],
+    in_ports,
+    port_clavier,
+    language,
+    midi_file_output,
+)
+midi_file_player = MidiFilePlayer()
 pulse_font = pygame.font.SysFont("segoeui", 15, bold=True)
 last_frame_time = perf_counter()
+if midi_output_unavailable_at_start:
+    message = tr(language, "midi_output_unavailable")
+    print(message)
+    menu_ui.set_notice(message)
+
+def traiter_messages_fichier(messages):
+    relay_audio = PARAMS["sortie_midi_fichier"] == "PianoteqIn"
+    for message in messages:
+        midi_callback(message, relay_audio=relay_audio)
+
+
+def reinitialiser_pedales_fichier():
+    pedales_state["sustain"] = False
+    pedales_state["una_corda"] = False
+    for note_data in notes_state.values():
+        note_data["sustain"] = False
+
+
+def arreter_lecture_fichier():
+    traiter_messages_fichier(midi_file_player.stop())
+    reinitialiser_pedales_fichier()
+    menu_ui.set_playing(False)
 
 
 try:
@@ -142,24 +194,122 @@ try:
         pulse_sway_y = math.cos(pulse_phase * 2.0 * math.pi) * 12.0 * motion_amount
 
         temps += PARAMS["vitesse_temps"]
-        for event in pygame.event.get():
+        for raw_event in pygame.event.get():
+            event = normaliser_evenement_souris(
+                raw_event,
+                (PARAMS["largeur"], PARAMS["hauteur"]),
+                pygame.display.get_window_size(),
+            )
             if event.type == pygame.QUIT:
                 running = False
-            panneau_ui.gerer_evenement(event)
+                continue
 
-        voile_fondu.set_alpha(PARAMS["alpha_fondu"])
-        screen.blit(voile_fondu, (0, 0))
+            menu_consumed, menu_action = menu_ui.gerer_evenement(event)
+            if menu_consumed:
+                panneau_ui.palette_dropdown_open = False
+
+            if menu_action:
+                action, value = menu_action
+                if action == "quit":
+                    running = False
+                    break
+                elif action == "fullscreen":
+                    try:
+                        renderer.toggle_fullscreen()
+                    except pygame.error as exc:
+                        message = f"{tr(language, 'fullscreen_failed')}: {exc}"
+                        print(message)
+                        menu_ui.set_notice(message)
+                    else:
+                        menu_ui.set_fullscreen(renderer.fullscreen)
+                elif action == "language":
+                    language = value
+                    PARAMS["language"] = language
+                    pygame.display.set_caption(tr(language, "app_title"))
+                    menu_ui.set_notice(tr(language, "settings_changed"))
+                elif action == "midi_output":
+                    if value not in ("none", "PianoteqIn"):
+                        raise ValueError(f"Sortie MIDI fichier inconnue : {value}")
+                    if value == "PianoteqIn" and outport is None:
+                        menu_ui.set_notice(tr(language, "midi_output_unavailable"))
+                    elif value != PARAMS["sortie_midi_fichier"]:
+                        arreter_lecture_fichier()
+                        PARAMS["sortie_midi_fichier"] = value
+                        menu_ui.set_midi_file_output(value)
+                        menu_ui.set_notice(tr(language, "settings_changed"))
+                elif action == "import_midi":
+                    arreter_lecture_fichier()
+                    try:
+                        file_path = choisir_fichier_midi(
+                            tr(language, "open_midi_dialog")
+                        )
+                    except MidiFileDialogError as exc:
+                        message = f"{tr(language, 'midi_dialog_error')}: {exc}"
+                        print(message)
+                        menu_ui.set_notice(message)
+                    else:
+                        if file_path:
+                            try:
+                                midi_file_player.load(file_path)
+                            except (OSError, EOFError, ValueError, TypeError) as exc:
+                                message = f"{tr(language, 'midi_file_error')}: {exc}"
+                                print(message)
+                                menu_ui.set_notice(message)
+                            else:
+                                menu_ui.set_midi_file(file_path)
+                                menu_ui.set_notice(
+                                    f"{tr(language, 'midi_file_loaded')}: "
+                                    f"{menu_ui.midi_file_name}"
+                                )
+                elif action == "midi_play":
+                    if midi_file_player.start(perf_counter()):
+                        menu_ui.set_playing(True)
+                    else:
+                        menu_ui.set_notice(tr(language, "midi_file_empty"))
+                elif action == "midi_stop":
+                    arreter_lecture_fichier()
+                elif action == "midi_port" and value != port_clavier:
+                    try:
+                        nouvel_inport = mido.open_input(value, callback=midi_callback)
+                    except OSError as exc:
+                        message = f"{tr(language, 'midi_open_failed')} {value}: {exc}"
+                        print(message)
+                        menu_ui.set_notice(message)
+                    else:
+                        ancien_inport = inport
+                        inport = nouvel_inport
+                        port_clavier = value
+                        PARAMS["port_clavier"] = value
+                        menu_ui.set_selected_port(value)
+                        ancien_inport.close()
+                        for note_data in notes_state.values():
+                            note_data["active"] = False
+                            note_data["sustain"] = False
+                        pedales_state["sustain"] = False
+                        pedales_state["una_corda"] = False
+                        menu_ui.set_notice(tr(language, "settings_changed"))
+
+            if not menu_consumed:
+                panneau_ui.gerer_evenement(event)
+
+        playback_messages, playback_finished = midi_file_player.poll(perf_counter())
+        traiter_messages_fichier(playback_messages)
+        if playback_finished:
+            reinitialiser_pedales_fichier()
+            menu_ui.set_playing(False)
+
+        if not running:
+            break
 
         plage_notes = max(1, PARAMS["note_max"] - PARAMS["note_min"])
-        sustain_actif = pedales_state["sustain"]
         una_corda_actif = pedales_state["una_corda"]
-  
 
         # D'abord les notes relâchées, puis les notes tenues (ou maintenues au sustain) au premier plan
         notes_a_dessiner = sorted(
             range(128),
             key=lambda n: (notes_state[n]["active"] or notes_state[n]["sustain"], n)
         )
+        notes_rendu = []
 
         for note in notes_a_dessiner:
             data = notes_state[note]
@@ -183,13 +333,11 @@ try:
                 x_rendu = centre_x + dx * pulse_zoom - dy * pulse_angle + pulse_sway_x
                 y_rendu = centre_y + dx * pulse_angle + dy * pulse_zoom + pulse_sway_y
 
-                # Taille exponentielle selon l'octave
                 ratio_grave = max(0.0, min(1.0, (PARAMS["note_max"] - note) / plage_notes))
                 rayon_octave = PARAMS["rayon_min_aigu"] + (ratio_grave ** PARAMS["exposant_octave"]) * PARAMS["rayon_max_grave"]
                 facteur_fin = PARAMS["ratio_taille_min_fin"] + (1.0 - PARAMS["ratio_taille_min_fin"]) * data["energie"]
                 rayon = max(5, int(rayon_octave * facteur_fin))
 
-                # 2. Courbe de vélocité nerveuse + Boost Fortissimo (vélocité > 110)
                 r_base, g_base, b_base = PALETTES[PARAMS["palette_active"]][note % 12]
                 vel_courbe = data["velocite"] ** PARAMS["exposant_velocite"]
                 b_min = PARAMS["brightness_min"]
@@ -214,71 +362,66 @@ try:
                 else:
                     r_coeur, g_coeur, b_coeur = r, g, b
 
-                taille = rayon * 2
-                zone_note = pygame.Rect(
-                    rayon_surface_max - rayon,
-                    rayon_surface_max - rayon,
-                    taille,
-                    taille,
-                )
-                surf_note.set_clip(zone_note)
-                surf_note.fill((0, 0, 0, 0), zone_note)
-
                 facteur_transp = PARAMS["attenuation_grand_cercle"] if rayon > PARAMS["seuil_grand_cercle"] else 1.0
                 alpha_base = int((PARAMS["alpha_base_min"] + PARAMS["alpha_base_max"] * vel_courbe) * data["energie"] * facteur_transp)
                 if una_corda_actif:
                     alpha_base = int(alpha_base * PARAMS["sourdine_brightness"])
                 alpha_base = int(alpha_base * (1.0 + 0.25 * motion_amount * pulse_value))
 
-                                # Nombre de couches proportionnel au rayon (5 dans l'aigu -> 11 dans le grave)
-                r_min_ref = PARAMS.get("rayon_min_aigu", 24)
-                r_max_ref = PARAMS.get("rayon_max_grave", 230)
-                ratio_rayon = max(0.0, min(1.0, (rayon - r_min_ref) / max(1, r_max_ref - r_min_ref)))
-
-                c_min = PARAMS.get("nb_couches_min", 5)
-                c_max = PARAMS.get("nb_couches_max", 11)
-                nb_couches = int(round(c_min + ratio_rayon * (c_max - c_min)))
-
-
-                # Dégradé multi-couches (nb_couches_halo) du bord doux vers le cœur incandescent
-                if alpha_base > 0:
-                    for i in range(nb_couches):
-                        t = i / max(1, nb_couches - 1) if nb_couches > 1 else 1.0
-                        rayon_couche = max(1, int(rayon * (1.0 - t * 0.82)))
-                        alpha_couche = max(0, min(255, int(alpha_base * (0.35 + (t ** 1.6) * 1.9))))
-
-                        rc = max(0, min(255, int(r + (r_coeur - r) * (t ** 2))))
-                        gc = max(0, min(255, int(g + (g_coeur - g) * (t ** 2))))
-                        bc = max(0, min(255, int(b + (b_coeur - b) * (t ** 2))))
-
-                        if alpha_couche > 0:
-                            pygame.draw.circle(
-                                surf_note,
-                                (rc, gc, bc, alpha_couche),
-                                (rayon_surface_max, rayon_surface_max),
-                                rayon_couche,
-                            )
-
-                    screen.blit(
-                        surf_note,
-                        (int(x_rendu - rayon), int(y_rendu - rayon)),
-                        zone_note,
+                notes_rendu.append(
+                    (
+                        x_rendu,
+                        y_rendu,
+                        rayon,
+                        (r_coeur, g_coeur, b_coeur),
+                        alpha_base / 100.0,
                     )
-                surf_note.set_clip(None)
+                )
 
-        panneau_ui.dessiner(screen, pedales_state)
-        pulse_label = pulse_font.render(
-            f"{pulse_bpm:.0f} BPM  {'AUTO' if pulse_auto else 'MANUEL'}",
-            True,
-            (190, 210, 255),
+        volume_global = calculer_volume_global(
+            notes_state,
+            PARAMS["notes_reference_volume"],
         )
-        screen.blit(pulse_label, (PARAMS["largeur"] - pulse_label.get_width() - 14, 12))
-        pygame.display.flip()
+        renderer.begin_frame(volume_global, pulse_phase)
+        for x_rendu, y_rendu, rayon, couleur, intensite in notes_rendu:
+            renderer.draw_note(x_rendu, y_rendu, rayon, couleur, intensite)
+
+        surface_ui.fill((0, 0, 0, 0))
+        if volume_global > 0.0 or panneau_ui.visible:
+            panneau_ui.dessiner(surface_ui, pedales_state, language)
+        if volume_global > 0.0:
+            pulse_label = pulse_font.render(
+                f"{pulse_bpm:.0f} BPM  {'AUTO' if pulse_auto else tr(language, 'bpm_manual')}",
+                True,
+                (190, 210, 255),
+            )
+            surface_ui.blit(
+                pulse_label,
+                (PARAMS["largeur"] - pulse_label.get_width() - 14, 12),
+            )
+        if panneau_ui.visible:
+            notes_actives = sum(
+                1 for data in notes_state.values()
+                if data["active"] or data["sustain"]
+            )
+            midi_label = pulse_font.render(
+                f"MIDI {midi_activity['messages']} | {tr(language, 'status_notes')} "
+                f"{notes_actives} | {tr(language, 'status_volume')} {volume_global:.2f}",
+                True,
+                (190, 210, 255),
+            )
+            surface_ui.blit(midi_label, (12, PARAMS["hauteur"] - 24))
+        menu_ui.dessiner(surface_ui)
+        renderer.draw_ui(surface_ui)
+        renderer.present()
 
         clock.tick(PARAMS["fps"])
 
 finally:
-    if outport:
-        outport.close()
-    inport.close()
+    renderer.close()
     pygame.quit()
+    fermeture_expiree, erreurs_fermeture = fermer_ports_midi(inport, outport)
+    if fermeture_expiree:
+        print(tr(language, "midi_close_timeout"))
+    for erreur in erreurs_fermeture:
+        print(f"{tr(language, 'midi_close_failed')}: {erreur}")

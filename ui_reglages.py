@@ -4,24 +4,24 @@ import pprint
 from pathlib import Path
 from config import PARAMS
 from palette import PALETTES
+from localization import tr
 
 # Liste des curseurs disponibles : (clé_dans_PARAMS, label_affiché, min, max, est_entier)
 SLIDERS_CONFIG = [
-    ("alpha_fondu",           "Traînée fond (alpha)",     5,    80,   True),
-    ("marge_x",               "Recentrer largeur",       50,   520,  True),
-    ("rayon_min_aigu",        "Taille min aigus",        8,    60,   True),
-    ("rayon_max_grave",       "Taille max graves",       80,   420,  True),
-    ("exposant_octave",       "Écart entre octaves",     0.8,  3.0,  False),
-    ("exposant_velocite",     "Courbe vélocité",         0.5,  3.0,  False),
-    ("seuil_ff",              "Seuil éclat FF",          80,   126,  True),
-    ("boost_blanc_ff",        "Intensité blanc FF",      0.0,  1.0,  False),
-    ("alpha_base_min",        "Opacité jeu doux",        2,    40,   True),
-    ("alpha_base_max",        "Opacité jeu fort",        10,   120,  True),
-    ("amortissement_relache", "Extinction sans pédale",  0.70, 0.98, False),
-    ("sourdine_brightness",   "Atténuation Una Corda",   0.20, 1.00, False),
-    ("nb_couches_max",        "Couches halo grave",      4,    16,   True),
-    ("tempo_pulsation",       "Tempo manuel secours",   40,   200,   True),
-    ("intensite_pulsation",   "Mouvement global",        0.0,  1.0,  False),
+    ("marge_x", "slider_margin", 50, 520, True),
+    ("notes_reference_volume", "slider_notes_for_max_volume", 1.0, 12.0, False),
+    ("rayon_min_aigu", "slider_min_treble_size", 8, 60, True),
+    ("rayon_max_grave", "slider_max_bass_size", 80, 420, True),
+    ("exposant_octave", "slider_octave_gap", 0.8, 3.0, False),
+    ("exposant_velocite", "slider_velocity_curve", 0.5, 3.0, False),
+    ("seuil_ff", "slider_ff_threshold", 80, 126, True),
+    ("boost_blanc_ff", "slider_ff_white_intensity", 0.0, 1.0, False),
+    ("alpha_base_min", "slider_soft_opacity", 2, 40, True),
+    ("alpha_base_max", "slider_loud_opacity", 10, 120, True),
+    ("amortissement_relache", "slider_release_decay", 0.70, 0.98, False),
+    ("sourdine_brightness", "slider_una_corda_attenuation", 0.20, 1.00, False),
+    ("tempo_pulsation", "slider_manual_tempo", 40, 200, True),
+    ("intensite_pulsation", "slider_global_motion", 0.0, 1.0, False),
 ]
 
 class PanneauReglages:
@@ -34,12 +34,12 @@ class PanneauReglages:
         self.font_titre = pygame.font.SysFont("segoeui", 15, bold=True)
 
         # Espacement vertical généreux entre chaque slider
-        self.y_depart = 88
+        self.y_depart = 120
         self.espacement_y = 42
         self.y_bouton_save = self.y_depart + len(SLIDERS_CONFIG) * self.espacement_y + 10
         self.palette_dropdown_open = False
         self.palette_names = tuple(PALETTES)
-        self.palette_selector_rect = pygame.Rect(112, 50, self.largeur - 132, 24)
+        self.palette_selector_rect = pygame.Rect(112, 84, self.largeur - 132, 24)
         self.palette_option_rects = [
             pygame.Rect(
                 self.palette_selector_rect.x,
@@ -119,28 +119,27 @@ class PanneauReglages:
         self.message_sauvegarde = 120
         print("Paramètres sauvegardés dans config.py !")
 
-    def dessiner(self, screen, pedales_state):
+    def dessiner(self, screen, pedales_state, language="fr"):
         if not self.visible:
-            hint = self.font.render("[Tab] Réglages", True, (130, 130, 150))
-            screen.blit(hint, (12, 10))
+            hint = self.font.render(tr(language, "hidden_settings_hint"), True, (130, 130, 150))
+            screen.blit(hint, (12, 42))
             return
 
         panneau = pygame.Surface((self.largeur, PARAMS["hauteur"]), pygame.SRCALPHA)
         panneau.fill((18, 18, 28, 215))
         pygame.draw.line(panneau, (70, 70, 95, 255), (self.largeur - 1, 0), (self.largeur - 1, PARAMS["hauteur"]), 1)
 
-        # Titre + ordre réel du pédalier (Una Corda à gauche, Sustain à droite)
-        titre = self.font_titre.render("CALIBRAGE VISUEL  [Tab]", True, (235, 235, 245))
-        panneau.blit(titre, (20, 12))
+        titre = self.font_titre.render(tr(language, "panel_title"), True, (235, 235, 245))
+        panneau.blit(titre, (20, 42))
 
         c_una = (100, 190, 255) if pedales_state["una_corda"] else (90, 90, 110)
         c_sus = (80, 230, 130) if pedales_state["sustain"] else (90, 90, 110)
-        panneau.blit(self.font.render("Una Corda (67)", True, c_una), (20, 34))
-        panneau.blit(self.font.render("Sustain (64)", True, c_sus), (165, 34))
+        panneau.blit(self.font.render(tr(language, "una_corda"), True, c_una), (20, 64))
+        panneau.blit(self.font.render(tr(language, "sustain"), True, c_sus), (165, 64))
 
         pygame.draw.rect(panneau, (35, 35, 50), self.palette_selector_rect, border_radius=4)
         pygame.draw.rect(panneau, (90, 100, 130), self.palette_selector_rect, 1, border_radius=4)
-        panneau.blit(self.font.render("Palette", True, (210, 210, 225)), (20, 54))
+        panneau.blit(self.font.render(tr(language, "palette"), True, (210, 210, 225)), (20, 88))
         palette_nom = PARAMS["palette_active"]
         if palette_nom not in PALETTES:
             raise ValueError(f"Palette inconnue dans config.py : {palette_nom}")
@@ -159,7 +158,7 @@ class PanneauReglages:
             ratio = max(0.0, min(1.0, (val - vmin) / (vmax - vmin)))
 
             texte_val = f"{val}" if est_int else f"{val:.2f}"
-            lbl = self.font.render(f"{label} : {texte_val}", True, (210, 210, 225))
+            lbl = self.font.render(f"{tr(language, label)} : {texte_val}", True, (210, 210, 225))
             panneau.blit(lbl, (x_debut, y))
 
             # Rail placé 22 px sous le texte (aucun chevauchement avec le cercle)
@@ -172,7 +171,11 @@ class PanneauReglages:
         # Bouton Sauvegarder
         rect_btn = pygame.Rect(20, self.y_bouton_save, self.largeur - 40, 30)
         pygame.draw.rect(panneau, (45, 95, 155), rect_btn, border_radius=5)
-        txt_btn = "Sauvegardé dans config.py !" if self.message_sauvegarde > 0 else "Sauvegarder [S]"
+        txt_btn = (
+            tr(language, "saved_button")
+            if self.message_sauvegarde > 0
+            else tr(language, "save_button")
+        )
         if self.message_sauvegarde > 0:
             self.message_sauvegarde -= 1
         lbl_btn = self.font_titre.render(txt_btn, True, (255, 255, 255))

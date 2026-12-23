@@ -1,0 +1,145 @@
+# MidiVisual
+
+[Français](#français) | [English](#english)
+
+## Français
+
+MidiVisual transforme les événements MIDI en visualisation animée. Chaque note devient une bulle colorée rendue par des shaders OpenGL : sa couleur suit la palette choisie, sa taille dépend de la hauteur de la note et son intensité de la vélocité. Le volume global et la pulsation musicale influencent également le rendu.
+
+L’application reçoit les notes d’un clavier MIDI ou lit un fichier MIDI pour tester le rendu sans jouer. La lecture d’un fichier est visuelle par défaut ; elle peut aussi être envoyée à Pianoteq.
+
+### Prérequis
+
+- Windows
+- Python 3.12 recommandé
+- Un pilote graphique compatible OpenGL
+- Un port MIDI d’entrée disponible au démarrage (clavier physique ou port virtuel loopMIDI)
+- Pianoteq et loopMIDI uniquement si tu souhaites entendre le son dans Pianoteq
+
+### Installation
+
+Depuis PowerShell, à la racine du projet :
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+```
+
+Pour lancer l’application :
+
+```powershell
+python main.py
+```
+
+Si l’environnement virtuel n’est pas activé :
+
+```powershell
+.\.venv\Scripts\python.exe main.py
+```
+
+### Créer le port PianoteqIn avec loopMIDI
+
+loopMIDI crée des ports MIDI virtuels pour relier des applications sous Windows. Les ports restent disponibles tant que loopMIDI fonctionne.
+
+1. Télécharge et installe loopMIDI depuis le [site officiel de loopMIDI](https://www.tobias-erichsen.de/software/loopmidi.html).
+2. Lance loopMIDI et crée un port nommé exactement **PianoteqIn** avec le bouton **+**.
+3. Laisse loopMIDI ouvert ou minimisé dans la zone de notification.
+4. Dans les réglages MIDI de Pianoteq, active **PianoteqIn** comme entrée MIDI.
+5. Dans MidiVisual, choisis **Paramètres > Sortie MIDI > PianoteqIn** pour envoyer à Pianoteq les notes des fichiers MIDI importés.
+
+La sortie des fichiers MIDI est réglée sur **Aucune** par défaut. Le réglage **PianoteqIn** ne concerne que les fichiers importés ; le relais du clavier physique reste inchangé. Appuie sur **S** ou utilise le bouton de sauvegarde pour conserver les réglages.
+
+### Tester la visualisation avec un fichier MIDI
+
+1. Lance loopMIDI et vérifie qu’au moins un port MIDI d’entrée existe.
+2. Démarre MidiVisual avec `python main.py`.
+3. Si nécessaire, sélectionne le port d’entrée dans **Paramètres > Clavier MIDI**.
+4. Choisis **Fichier > Importer fichier MIDI**, puis sélectionne un fichier `.mid` ou `.midi`.
+5. Clique sur **Lecture** pour lancer la visualisation et sur **Stop** pour l’arrêter.
+
+MidiVisual exige un port d’entrée même si tu ne joues pas au clavier. Sans clavier physique, crée un second port loopMIDI, par exemple **MidiVisualIn**, puis sélectionne-le comme clavier dans MidiVisual. Garde **PianoteqIn** comme port de sortie ; évite d’utiliser le même port pour l’entrée et la sortie de MidiVisual afin de prévenir une boucle MIDI.
+
+Pour entendre le fichier importé, vérifie que Pianoteq reçoit **PianoteqIn**, puis sélectionne **Paramètres > Sortie MIDI > PianoteqIn** dans MidiVisual. Le fichier est lu une fois ; clique de nouveau sur **Lecture** pour le rejouer.
+
+### Lancer les tests
+
+Depuis la racine du projet :
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
+Les tests vérifient notamment le minutage MIDI, les commandes Lecture/Stop et les menus. Ils ne lancent pas la fenêtre graphique OpenGL.
+
+## English
+
+MidiVisual turns MIDI events into an animated visualisation. Each note appears as a coloured bubble rendered with OpenGL shaders. Its colour follows the selected palette, its size depends on pitch, and its intensity depends on velocity. Overall volume and musical pulse also affect the animation.
+
+The application can receive notes from a MIDI keyboard or play a MIDI file to test the visuals without performing. File playback is visual-only by default; it can also be sent to Pianoteq.
+
+### Requirements
+
+- Windows
+- Python 3.12 recommended
+- A graphics driver that supports OpenGL
+- At least one MIDI input port available at startup (a physical keyboard or a loopMIDI virtual port)
+- Pianoteq and loopMIDI are only required if you want to hear audio in Pianoteq
+
+### Installation
+
+In PowerShell, from the project root:
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+```
+
+Run the application:
+
+```powershell
+python main.py
+```
+
+If the virtual environment is not activated:
+
+```powershell
+.\.venv\Scripts\python.exe main.py
+```
+
+### Create the PianoteqIn port with loopMIDI
+
+loopMIDI creates virtual MIDI ports that connect applications on Windows. The ports are available while loopMIDI is running.
+
+1. Download and install loopMIDI from the [official loopMIDI website](https://www.tobias-erichsen.de/software/loopmidi.html).
+2. Start loopMIDI and create a port named exactly **PianoteqIn** using the **+** button.
+3. Keep loopMIDI running or minimised in the system tray.
+4. In Pianoteq's MIDI settings, enable **PianoteqIn** as a MIDI input.
+5. In MidiVisual, choose **Settings > MIDI output > PianoteqIn** to send imported MIDI-file events to Pianoteq.
+
+MIDI-file output defaults to **None**. The **PianoteqIn** setting applies only to imported files; physical-keyboard routing is unchanged. Press **S** or use the Save button to keep your settings.
+
+### Test the visuals with a MIDI file
+
+1. Start loopMIDI and make sure at least one MIDI input port is available.
+2. Start MidiVisual with `python main.py`.
+3. If needed, select the input port under **Settings > MIDI keyboard**.
+4. Choose **File > Import MIDI file**, then select a `.mid` or `.midi` file.
+5. Click **Play** to start the visualisation and **Stop** to stop it.
+
+MidiVisual requires a MIDI input port even when you are not playing a keyboard. Without a physical keyboard, create a second loopMIDI port, such as **MidiVisualIn**, and select it as the keyboard input in MidiVisual. Keep **PianoteqIn** as the output port; avoid using the same port for both MidiVisual input and output to prevent a MIDI feedback loop.
+
+To hear the imported file, make sure Pianoteq receives **PianoteqIn**, then select **Settings > MIDI output > PianoteqIn** in MidiVisual. Files play once; click **Play** again to replay.
+
+### Run the tests
+
+From the project root:
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
+The tests cover MIDI event timing, Play/Stop controls, and menu interactions. They do not open the OpenGL application window.
