@@ -19,6 +19,7 @@ from visualisation import (
     calculer_energie_apres_temps,
     calculer_facteur_croissance,
     calculer_position_orbitale,
+    calculer_rayon_octave,
     calculer_volume_global,
 )
 
@@ -300,7 +301,6 @@ try:
         if not running:
             break
 
-        plage_notes = max(1, PARAMS["note_max"] - PARAMS["note_min"])
         una_corda_actif = pedales_state["una_corda"]
 
         # D'abord les notes relâchées, puis les notes tenues (ou maintenues au sustain) au premier plan
@@ -338,8 +338,9 @@ try:
                     PARAMS["largeur"],
                     PARAMS["hauteur"],
                     0.0,
-                    PARAMS["vitesse_sortie_tunnel"],
+                    PARAMS["tempo_pulsation"],
                     PARAMS["marge_x"],
+                    PARAMS["ecart_trajectoires"],
                 )
                 centre_x = PARAMS["largeur"] / 2
                 centre_y = PARAMS["hauteur"] / 2
@@ -348,8 +349,13 @@ try:
                 x_rendu = centre_x + dx * pulse_zoom - dy * pulse_angle + pulse_sway_x
                 y_rendu = centre_y + dx * pulse_angle + dy * pulse_zoom + pulse_sway_y
 
-                ratio_grave = max(0.0, min(1.0, (PARAMS["note_max"] - note) / plage_notes))
-                rayon_octave = PARAMS["rayon_min_aigu"] + (ratio_grave ** PARAMS["exposant_octave"]) * PARAMS["rayon_max_grave"]
+                rayon_octave = calculer_rayon_octave(
+                    note,
+                    PARAMS["note_min"],
+                    PARAMS["note_max"],
+                    PARAMS["rapport_taille_graves_aigus"],
+                    PARAMS["exposant_octave"],
+                )
                 facteur_fin = PARAMS["ratio_taille_min_fin"] + (1.0 - PARAMS["ratio_taille_min_fin"]) * data["energie"]
                 facteur_profondeur = min(1.8, 1.0 + data["age_visuel"] * 0.08)
                 facteur_croissance = calculer_facteur_croissance(data["age_visuel"])
@@ -414,6 +420,7 @@ try:
             pulse_phase,
             PARAMS["amplification_volume_central"],
             PARAMS["visibilite_portail"],
+            PARAMS["intensite_pulsation"],
         )
         for x_rendu, y_rendu, rayon, couleur, intensite in notes_rendu:
             renderer.draw_note(x_rendu, y_rendu, rayon, couleur, intensite)

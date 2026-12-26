@@ -10,14 +10,20 @@ from localization import tr
 SLIDERS_CONFIG = [
     ("notes_reference_volume", "slider_notes_for_max_volume", 1.0, 12.0, False),
     ("visibilite_portail", "slider_portal_visibility", 0.0, 0.5, False),
-    ("rayon_min_aigu", "slider_min_treble_size", 8, 60, True),
-    ("rayon_max_grave", "slider_max_bass_size", 80, 420, True),
+    ("intensite_pulsation", "slider_pulse_intensity", 0.0, 1.0, False),
+    ("ecart_trajectoires", "slider_trajectory_spacing", 0.1, 1.5, False),
+    ("rapport_taille_graves_aigus", "slider_bass_treble_size_ratio", 1.0, 20.0, False),
     ("exposant_octave", "slider_octave_gap", 0.8, 3.0, False),
     ("exposant_velocite", "slider_velocity_curve", 0.5, 3.0, False),
     ("alpha_base_min", "slider_soft_opacity", 2, 40, True),
     ("alpha_base_max", "slider_loud_opacity", 10, 120, True),
-    ("tempo_pulsation", "slider_manual_tempo", 40, 200, True),
+    ("tempo_pulsation", "slider_tempo_tunnel_speed", 40, 200, True),
 ]
+
+
+def normaliser_valeur_slider(valeur, minimum, maximum):
+    return max(0.0, min(1.0, (valeur - minimum) / (maximum - minimum)))
+
 
 class PanneauReglages:
     def __init__(self):
@@ -150,9 +156,9 @@ class PanneauReglages:
         for idx, (cle, label, vmin, vmax, est_int) in enumerate(SLIDERS_CONFIG):
             y = self.y_depart + idx * self.espacement_y
             val = PARAMS.get(cle, vmin)
-            ratio = max(0.0, min(1.0, (val - vmin) / (vmax - vmin)))
+            ratio = normaliser_valeur_slider(val, vmin, vmax)
 
-            texte_val = f"{val}" if est_int else f"{val:.2f}"
+            texte_val = str(val) if cle == "tempo_pulsation" else f"{ratio:.2f}"
             lbl = self.font.render(f"{tr(language, label)} : {texte_val}", True, (210, 210, 225))
             panneau.blit(lbl, (x_debut, y))
 

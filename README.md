@@ -4,7 +4,9 @@
 
 ## Français
 
-MidiVisual transforme les événements MIDI en visualisation animée. Chaque note devient une bulle colorée rendue par des shaders OpenGL : sa couleur suit la palette choisie, sa taille dépend de la hauteur de la note et son intensité de la vélocité. Les notes jaillissent du centre et progressent vers l'extérieur dans un tunnel; leurs couleurs translucides se mêlent. Le portail central pulse à chaque temps, et sa taille ainsi que l'éclat du tunnel suivent le volume global. Les notes s'éteignent au note-off (ou avec la pédale sustain) et le rendu revient au noir lorsque l'énergie est retombée. L'amplification du cercle central et la vitesse de sortie du tunnel se règlent dans `config.py`.
+MidiVisual transforme les événements MIDI en visualisation animée. Chaque note devient une bulle colorée rendue par des shaders OpenGL : sa couleur suit la palette choisie, sa taille dépend de la hauteur de la note et son intensité de la vélocité. Le curseur « Rapport taille graves/aigus » règle l'écart de taille entre les notes graves et aiguës; « Écart entre trajectoires » règle leur proximité. Au-delà de 1, des notes éloignées peuvent retrouver des trajectoires proches après un tour autour du centre. Les notes jaillissent du centre et progressent vers l'extérieur dans un tunnel; leurs couleurs translucides se mêlent. Le portail central pulse à chaque temps, et sa taille ainsi que l'éclat du tunnel suivent le volume global. Les notes s'éteignent au note-off (ou avec la pédale sustain) et le rendu revient au noir lorsque l'énergie est retombée. L'intensité de la pulsation et le tempo, qui règle aussi la vitesse du tunnel, se modifient dans le panneau de calibrage [Tab]; l'amplification du cercle central reste réglable dans `config.py`.
+
+Les curseurs affichent une valeur normalisée de 0 à 1 (sauf le tempo en BPM); l’application la convertit vers la plage réelle de chaque réglage.
 
 L’application reçoit les notes d’un clavier MIDI ou lit un fichier MIDI pour tester le rendu sans jouer. La lecture d’un fichier est visuelle par défaut ; elle peut aussi être envoyée à Pianoteq.
 
@@ -75,7 +77,9 @@ Les tests vérifient notamment le minutage MIDI, les commandes Lecture/Stop et l
 
 ## English
 
-MidiVisual turns MIDI events into an animated visualisation. Each note appears as a coloured bubble rendered with OpenGL shaders. Its colour follows the selected palette, its size depends on pitch, and its intensity depends on velocity. Notes emerge from the centre and travel outward through a tunnel, blending their translucent colours. The central portal pulses on every beat, while its size and the tunnel's glow respond to overall volume. Notes fade after note-off (or while sustain is active), and the image returns to black once their energy has faded. Central-circle amplification and tunnel speed can be adjusted in `config.py`.
+MidiVisual turns MIDI events into an animated visualisation. Each note appears as a coloured bubble rendered with OpenGL shaders. Its colour follows the selected palette, its size depends on pitch, and its intensity depends on velocity. The “Bass/treble size ratio” slider adjusts the size difference between low and high notes; “Trajectory spacing” controls how close their paths are. Above 1, distant notes can return to similar paths after circling the centre. Notes emerge from the centre and travel outward through a tunnel, blending their translucent colours. The central portal pulses on every beat, while its size and the tunnel's glow respond to overall volume. Notes fade after note-off (or while sustain is active), and the image returns to black once their energy has faded. Pulse intensity and tempo (which also controls tunnel speed) can be adjusted in the calibration panel [Tab]; central-circle amplification remains configurable in `config.py`.
+
+Sliders display normalized values from 0 to 1 (except tempo in BPM); the application maps them to each setting's actual range.
 
 The application can receive notes from a MIDI keyboard or play a MIDI file to test the visuals without performing. File playback is visual-only by default; it can also be sent to Pianoteq.
 

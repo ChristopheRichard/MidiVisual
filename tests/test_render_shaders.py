@@ -95,12 +95,18 @@ class VolumeRendererTests(unittest.TestCase):
             patch.object(renderer, "_draw_screen_quad"),
             patch.object(renderer, "_quad") as draw_quad,
         ):
-            renderer.begin_frame(1.0, 0.0)
+            renderer.begin_frame(1.0, 0.0, intensite_pulsation=0.0)
+            unpulsed_on_beat_diameter = draw_quad.call_args.args[2]
+            renderer.begin_frame(1.0, 0.5, intensite_pulsation=0.0)
+            unpulsed_off_beat_diameter = draw_quad.call_args.args[2]
+            renderer.begin_frame(1.0, 0.0, intensite_pulsation=1.0)
             on_beat_diameter = draw_quad.call_args.args[2]
-            renderer.begin_frame(1.0, 0.5)
+            renderer.begin_frame(1.0, 0.5, intensite_pulsation=1.0)
             off_beat_diameter = draw_quad.call_args.args[2]
 
+        self.assertAlmostEqual(unpulsed_on_beat_diameter, unpulsed_off_beat_diameter)
         self.assertGreater(on_beat_diameter, off_beat_diameter)
+        self.assertAlmostEqual(off_beat_diameter, on_beat_diameter * 0.30)
 
     def test_portal_remains_visible_at_low_global_volume(self):
         renderer = object.__new__(ShadersRenderer)

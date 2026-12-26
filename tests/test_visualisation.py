@@ -5,6 +5,7 @@ from visualisation import (
     calculer_energie_apres_temps,
     calculer_facteur_croissance,
     calculer_position_orbitale,
+    calculer_rayon_octave,
     calculer_volume_global,
 )
 
@@ -66,6 +67,52 @@ class PositionOrbitaleTests(unittest.TestCase):
         self.assertAlmostEqual(narrowed_width[0], 350, delta=0.1)
         self.assertEqual(default_width[1], narrowed_width[1])
 
+    def test_trajectory_spacing_controls_distance_between_note_paths(self):
+        default_spacing_positions = [
+            calculer_position_orbitale(note, 0, 24, 96, 200, 200, 20, 0)
+            for note in (24, 42)
+        ]
+        compressed_spacing_positions = [
+            calculer_position_orbitale(
+                note,
+                0,
+                24,
+                96,
+                200,
+                200,
+                20,
+                0,
+                ecart_trajectoires=0.1,
+            )
+            for note in (24, 42)
+        ]
+
+        default_distance = math.dist(*default_spacing_positions)
+        compressed_distance = math.dist(*compressed_spacing_positions)
+        self.assertLess(compressed_distance, default_distance)
+
+    def test_trajectory_spacing_can_exceed_current_spread(self):
+        current_positions = [
+            calculer_position_orbitale(note, 0, 24, 96, 200, 200, 20, 0)
+            for note in (24, 42)
+        ]
+        wider_positions = [
+            calculer_position_orbitale(
+                note,
+                0,
+                24,
+                96,
+                200,
+                200,
+                20,
+                0,
+                ecart_trajectoires=1.5,
+            )
+            for note in (24, 42)
+        ]
+
+        self.assertGreater(math.dist(*wider_positions), math.dist(*current_positions))
+
 
 class NoteAnimationTests(unittest.TestCase):
     def test_note_growth_reaches_normal_size_quickly(self):
@@ -80,6 +127,20 @@ class NoteAnimationTests(unittest.TestCase):
             six_steps = calculer_energie_apres_temps(six_steps, 0.91, 1 / 6, 60)
 
         self.assertAlmostEqual(one_step, six_steps)
+
+
+class NoteSizeTests(unittest.TestCase):
+    def test_size_ratio_controls_bass_to_treble_difference(self):
+        treble_radius = calculer_rayon_octave(96, 24, 96, 17.6, 1.85)
+        bass_radius = calculer_rayon_octave(24, 24, 96, 17.6, 1.85)
+
+        self.assertEqual(treble_radius, 10)
+        self.assertEqual(bass_radius, 176)
+        self.assertAlmostEqual(bass_radius / treble_radius, 17.6)
+
+    def test_size_ratio_of_one_gives_all_notes_the_reference_radius(self):
+        for note in (24, 60, 96):
+            self.assertEqual(calculer_rayon_octave(note, 24, 96, 1.0, 1.85), 10)
 
 
 if __name__ == "__main__":

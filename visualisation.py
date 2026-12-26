@@ -1,5 +1,7 @@
 import math
 
+RAYON_AIGU_REFERENCE = 10
+
 
 def calculer_volume_global(notes_state, notes_reference=4.0, seuil=0.01):
     energie_totale = sum(
@@ -38,10 +40,12 @@ def calculer_position_orbitale(
     rayon_initial,
     vitesse_sortie,
     marge_x=0.0,
+    ecart_trajectoires=1.0,
 ):
     plage_notes = max(1, note_max - note_min + 1)
     ratio_note = max(0.0, min(1.0, (note - note_min) / plage_notes))
-    angle = -math.pi / 2.0 + ratio_note * 2.0 * math.pi
+    ecart_trajectoires = max(0.0, min(1.5, ecart_trajectoires))
+    angle = -math.pi / 2.0 + ratio_note * 2.0 * math.pi * ecart_trajectoires
     rayon = rayon_initial + max(0.0, progression) * vitesse_sortie
     largeur_tunnel = max(0.0, largeur - 2.0 * max(0.0, marge_x))
     echelle_largeur = largeur_tunnel / max(1.0, min(largeur, hauteur))
@@ -50,4 +54,13 @@ def calculer_position_orbitale(
     return (
         centre_x + math.cos(angle) * rayon * echelle_largeur,
         centre_y + math.sin(angle) * rayon,
+    )
+
+
+def calculer_rayon_octave(note, note_min, note_max, rapport_taille, exposant_octave):
+    plage_notes = max(1, note_max - note_min)
+    ratio_grave = max(0.0, min(1.0, (note_max - note) / plage_notes))
+    rapport_taille = max(1.0, rapport_taille)
+    return RAYON_AIGU_REFERENCE * (
+        1.0 + ratio_grave**exposant_octave * (rapport_taille - 1.0)
     )

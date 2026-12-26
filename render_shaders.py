@@ -234,6 +234,7 @@ class ShadersRenderer:
         phase,
         amplification_volume=1.0,
         visibilite_portail=0.22,
+        intensite_pulsation=1.0,
     ):
         glClear(GL_COLOR_BUFFER_BIT)
         glUseProgram(self.program)
@@ -243,11 +244,12 @@ class ShadersRenderer:
             self._draw_screen_quad(0, 0, self.width, self.height, (0.0, 0.0), (1.0, 1.0))
 
             beat = (1.0 + math.cos(phase * 2.0 * math.pi)) * 0.5
+            pulse_strength = 0.70 * max(0.0, min(1.0, intensite_pulsation))
             radius = (
                 min(self.width, self.height)
                 * 0.60
                 * volume
-                * (0.82 + 0.18 * beat)
+                * (1.0 - pulse_strength * (1.0 - beat))
                 * min(1.0, max(0.0, amplification_volume / 2.0))
             )
             portal_intensity = max(0.0, min(1.0, visibilite_portail)) * math.sqrt(volume)

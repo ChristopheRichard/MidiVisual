@@ -5,7 +5,11 @@ import pygame
 
 from config import PARAMS
 from palette import PALETTES
-from ui_reglages import PanneauReglages, SLIDERS_CONFIG
+from ui_reglages import (
+    PanneauReglages,
+    SLIDERS_CONFIG,
+    normaliser_valeur_slider,
+)
 
 
 class PaletteTests(unittest.TestCase):
@@ -25,6 +29,30 @@ class PaletteTests(unittest.TestCase):
             PARAMS.__setitem__,
             "visibilite_portail",
             self.visibilite_portail_originale,
+        )
+        self.rapport_taille_original = PARAMS["rapport_taille_graves_aigus"]
+        self.addCleanup(
+            PARAMS.__setitem__,
+            "rapport_taille_graves_aigus",
+            self.rapport_taille_original,
+        )
+        self.intensite_pulsation_originale = PARAMS["intensite_pulsation"]
+        self.addCleanup(
+            PARAMS.__setitem__,
+            "intensite_pulsation",
+            self.intensite_pulsation_originale,
+        )
+        self.tempo_pulsation_original = PARAMS["tempo_pulsation"]
+        self.addCleanup(
+            PARAMS.__setitem__,
+            "tempo_pulsation",
+            self.tempo_pulsation_original,
+        )
+        self.ecart_trajectoires_original = PARAMS["ecart_trajectoires"]
+        self.addCleanup(
+            PARAMS.__setitem__,
+            "ecart_trajectoires",
+            self.ecart_trajectoires_original,
         )
 
     def test_palettes_cover_all_pitch_classes_with_rgb_values(self):
@@ -98,10 +126,88 @@ class PaletteTests(unittest.TestCase):
             "boost_blanc_ff",
             "amortissement_relache",
             "sourdine_brightness",
-            "intensite_pulsation",
+            "rayon_min_aigu",
+            "rayon_max_grave",
         }
 
         self.assertTrue(removed_keys.isdisjoint(slider_keys))
+
+    def test_bass_treble_size_ratio_has_a_single_slider(self):
+        ratio_sliders = [
+            (index, key)
+            for index, (key, *_rest) in enumerate(SLIDERS_CONFIG)
+            if key == "rapport_taille_graves_aigus"
+        ]
+
+        self.assertEqual(len(ratio_sliders), 1)
+        slider_index, _ = ratio_sliders[0]
+        panneau = PanneauReglages()
+        slider_y = panneau.y_depart + slider_index * panneau.espacement_y
+
+        panneau.gerer_evenement(
+            pygame.event.Event(
+                pygame.MOUSEBUTTONDOWN,
+                button=1,
+                pos=(panneau.largeur - 20, slider_y),
+            )
+        )
+
+        self.assertEqual(PARAMS["rapport_taille_graves_aigus"], 20.0)
+
+    def test_slider_values_normalize_to_zero_one_range(self):
+        self.assertEqual(normaliser_valeur_slider(1.0, 1.0, 12.0), 0.0)
+        self.assertAlmostEqual(normaliser_valeur_slider(6.5, 1.0, 12.0), 0.5)
+        self.assertEqual(normaliser_valeur_slider(12.0, 1.0, 12.0), 1.0)
+
+    def test_pulse_intensity_and_tempo_can_be_adjusted(self):
+        panneau = PanneauReglages()
+        for key, expected_value in (
+            ("intensite_pulsation", 1.0),
+            ("tempo_pulsation", 200),
+        ):
+            slider_index = next(
+                index
+                for index, (slider_key, *_rest) in enumerate(SLIDERS_CONFIG)
+                if slider_key == key
+            )
+            slider_y = panneau.y_depart + slider_index * panneau.espacement_y
+            panneau.gerer_evenement(
+                pygame.event.Event(
+                    pygame.MOUSEBUTTONDOWN,
+                    button=1,
+                    pos=(panneau.largeur - 20, slider_y),
+                )
+            )
+
+            self.assertEqual(PARAMS[key], expected_value)
+
+    def test_trajectory_spacing_slider_updates_parameter(self):
+        slider_index = next(
+            index
+            for index, (key, *_rest) in enumerate(SLIDERS_CONFIG)
+            if key == "ecart_trajectoires"
+        )
+        panneau = PanneauReglages()
+        slider_y = panneau.y_depart + slider_index * panneau.espacement_y
+
+        panneau.gerer_evenement(
+            pygame.event.Event(
+                pygame.MOUSEBUTTONDOWN,
+                button=1,
+                pos=(20, slider_y),
+            )
+        )
+
+        self.assertEqual(PARAMS["ecart_trajectoires"], 0.1)
+        panneau.gerer_evenement(
+            pygame.event.Event(
+                pygame.MOUSEBUTTONDOWN,
+                button=1,
+                pos=(panneau.largeur - 20, slider_y),
+            )
+        )
+
+        self.assertEqual(PARAMS["ecart_trajectoires"], 1.5)
 
     def test_saving_settings_keeps_palette_choice_without_serializing_palettes(self):
         PARAMS["palette_active"] = "Contraste max"
