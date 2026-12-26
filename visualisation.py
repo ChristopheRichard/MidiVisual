@@ -3,6 +3,7 @@ import math
 RAYON_AIGU_REFERENCE = 10
 AMORTISSEMENT_RELACHE_REVERB_AIGU = 0.99
 AMORTISSEMENT_RELACHE_REVERB_GRAVE = 0.996
+EXPOSANT_VELOCITE_VOLUME = 3.5
 
 
 def calculer_volume_global(
@@ -19,11 +20,19 @@ def calculer_volume_global(
         energie_note = data["velocite"] * data["energie"]
         ratio_grave = max(0.0, min(1.0, (note_max - note) / plage_notes))
         energie_brute += energie_note
-        energie_ponderee += energie_note * (1.0 + ratio_grave)
+        puissance_note = (
+            data["velocite"] ** EXPOSANT_VELOCITE_VOLUME
+            * data["energie"] ** 2
+        )
+        energie_ponderee += puissance_note * (1.0 + ratio_grave)
 
     if energie_brute <= seuil:
         return 0.0
-    return max(0.0, min(1.0, energie_ponderee / max(1.0, notes_reference)))
+    puissance_normalisee = max(
+        0.0,
+        min(1.0, energie_ponderee / max(1.0, notes_reference)),
+    )
+    return math.sqrt(puissance_normalisee)
 
 
 def calculer_energie_apres_temps(energie, amortissement_par_image, delta_time, fps):

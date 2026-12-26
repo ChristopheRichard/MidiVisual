@@ -20,13 +20,30 @@ class VolumeGlobalTests(unittest.TestCase):
 
         self.assertEqual(calculer_volume_global(notes), 0.0)
 
-    def test_volume_uses_note_velocity_and_active_energy(self):
+    def test_volume_uses_nonlinear_velocity_and_squared_note_energy(self):
+        full = calculer_volume_global(
+            {60: {"velocite": 1.0, "energie": 1.0}}
+        )
+        half_velocity = calculer_volume_global(
+            {60: {"velocite": 0.5, "energie": 1.0}}
+        )
+        half_energy = calculer_volume_global(
+            {60: {"velocite": 1.0, "energie": 0.5}}
+        )
+
+        self.assertAlmostEqual((half_velocity / full) ** 2, 0.5**3.5)
+        self.assertAlmostEqual(half_energy / full, 0.5)
+
+    def test_volume_sums_power_of_each_active_note(self):
         notes = {
             60: {"velocite": 1.0, "energie": 1.0},
             64: {"velocite": 0.5, "energie": 0.5},
         }
 
-        self.assertAlmostEqual(calculer_volume_global(notes), 0.4652777777777778)
+        self.assertAlmostEqual(
+            calculer_volume_global(notes),
+            math.sqrt(0.38297950360713984),
+        )
 
     def test_low_notes_contribute_more_to_global_volume_than_high_notes(self):
         notes_graves = {
@@ -41,8 +58,8 @@ class VolumeGlobalTests(unittest.TestCase):
         volume_graves = calculer_volume_global(notes_graves)
         volume_aigues = calculer_volume_global(notes_aigues)
 
-        self.assertAlmostEqual(volume_graves, 0.75)
-        self.assertAlmostEqual(volume_aigues, 0.45)
+        self.assertAlmostEqual(volume_graves, math.sqrt(0.4293250516792393))
+        self.assertAlmostEqual(volume_aigues, math.sqrt(0.2575950311916464))
         self.assertGreater(volume_graves, volume_aigues)
 
     def test_volume_is_capped_when_many_notes_are_active(self):
