@@ -42,6 +42,12 @@ class PaletteTests(unittest.TestCase):
             "intensite_pulsation",
             self.intensite_pulsation_originale,
         )
+        self.reverberation_originale = PARAMS["reverberation"]
+        self.addCleanup(
+            PARAMS.__setitem__,
+            "reverberation",
+            self.reverberation_originale,
+        )
         self.tempo_pulsation_original = PARAMS["tempo_pulsation"]
         self.addCleanup(
             PARAMS.__setitem__,
@@ -163,6 +169,7 @@ class PaletteTests(unittest.TestCase):
         panneau = PanneauReglages()
         for key, expected_value in (
             ("intensite_pulsation", 1.0),
+            ("reverberation", 1.0),
             ("tempo_pulsation", 200),
         ):
             slider_index = next(

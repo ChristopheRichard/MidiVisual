@@ -2,6 +2,7 @@ import math
 import unittest
 
 from visualisation import (
+    calculer_amortissement_relache,
     calculer_energie_apres_temps,
     calculer_facteur_croissance,
     calculer_position_orbitale,
@@ -25,7 +26,24 @@ class VolumeGlobalTests(unittest.TestCase):
             64: {"velocite": 0.5, "energie": 0.5},
         }
 
-        self.assertAlmostEqual(calculer_volume_global(notes), 0.3125)
+        self.assertAlmostEqual(calculer_volume_global(notes), 0.4652777777777778)
+
+    def test_low_notes_contribute_more_to_global_volume_than_high_notes(self):
+        notes_graves = {
+            note: {"velocite": 0.8, "energie": 1.0}
+            for note in (30, 36)
+        }
+        notes_aigues = {
+            note: {"velocite": 0.8, "energie": 1.0}
+            for note in (84, 90)
+        }
+
+        volume_graves = calculer_volume_global(notes_graves)
+        volume_aigues = calculer_volume_global(notes_aigues)
+
+        self.assertAlmostEqual(volume_graves, 0.75)
+        self.assertAlmostEqual(volume_aigues, 0.45)
+        self.assertGreater(volume_graves, volume_aigues)
 
     def test_volume_is_capped_when_many_notes_are_active(self):
         notes = {
@@ -127,6 +145,23 @@ class NoteAnimationTests(unittest.TestCase):
             six_steps = calculer_energie_apres_temps(six_steps, 0.91, 1 / 6, 60)
 
         self.assertAlmostEqual(one_step, six_steps)
+
+    def test_reverb_extends_release_but_zero_preserves_current_decay(self):
+        current_decay = calculer_amortissement_relache(0.91, 0.0, 96, 24, 96)
+        high_note_decay = calculer_amortissement_relache(0.91, 1.0, 96, 24, 96)
+        low_note_decay = calculer_amortissement_relache(0.91, 1.0, 24, 24, 96)
+
+        self.assertEqual(current_decay, 0.91)
+        self.assertAlmostEqual(high_note_decay, 0.99)
+        self.assertAlmostEqual(low_note_decay, 0.996)
+        self.assertGreater(
+            calculer_energie_apres_temps(1.0, high_note_decay, 1.0, 60),
+            calculer_energie_apres_temps(1.0, current_decay, 1.0, 60),
+        )
+        self.assertGreater(
+            calculer_energie_apres_temps(1.0, low_note_decay, 1.0, 60),
+            calculer_energie_apres_temps(1.0, high_note_decay, 1.0, 60),
+        )
 
 
 class NoteSizeTests(unittest.TestCase):

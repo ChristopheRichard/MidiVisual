@@ -11,6 +11,7 @@ SLIDERS_CONFIG = [
     ("notes_reference_volume", "slider_notes_for_max_volume", 1.0, 12.0, False),
     ("visibilite_portail", "slider_portal_visibility", 0.0, 0.5, False),
     ("intensite_pulsation", "slider_pulse_intensity", 0.0, 1.0, False),
+    ("reverberation", "slider_reverberation", 0.0, 1.0, False),
     ("ecart_trajectoires", "slider_trajectory_spacing", 0.1, 1.5, False),
     ("rapport_taille_graves_aigus", "slider_bass_treble_size_ratio", 1.0, 20.0, False),
     ("exposant_octave", "slider_octave_gap", 0.8, 3.0, False),

@@ -16,6 +16,7 @@ from midi_cleanup import fermer_ports_midi
 from midi_file_player import MidiFileDialogError, MidiFilePlayer, choisir_fichier_midi
 from ui_reglages import PanneauReglages
 from visualisation import (
+    calculer_amortissement_relache,
     calculer_energie_apres_temps,
     calculer_facteur_croissance,
     calculer_position_orbitale,
@@ -319,7 +320,13 @@ try:
             elif data["sustain"]:
                 amortissement = PARAMS["amortissement_sustain"]
             else:
-                amortissement = PARAMS["amortissement_relache"]
+                amortissement = calculer_amortissement_relache(
+                    PARAMS["amortissement_relache"],
+                    PARAMS["reverberation"],
+                    note,
+                    PARAMS["note_min"],
+                    PARAMS["note_max"],
+                )
             data["energie"] = calculer_energie_apres_temps(
                 data["energie"],
                 amortissement,
@@ -412,9 +419,12 @@ try:
         volume_global = calculer_volume_global(
             notes_state,
             PARAMS["notes_reference_volume"],
+            note_min=PARAMS["note_min"],
+            note_max=PARAMS["note_max"],
         )
         if volume_global == 0.0:
             notes_rendu.clear()
+        bpm_mode = "AUTO" if pulse_auto else tr(language, "bpm_manual")
         renderer.begin_frame(
             volume_global,
             pulse_phase,
@@ -428,16 +438,6 @@ try:
         surface_ui.fill((0, 0, 0, 0))
         if volume_global > 0.0 or panneau_ui.visible:
             panneau_ui.dessiner(surface_ui, pedales_state, language)
-        if volume_global > 0.0:
-            pulse_label = pulse_font.render(
-                f"{pulse_bpm:.0f} BPM  {'AUTO' if pulse_auto else tr(language, 'bpm_manual')}",
-                True,
-                (190, 210, 255),
-            )
-            surface_ui.blit(
-                pulse_label,
-                (PARAMS["largeur"] - pulse_label.get_width() - 14, 12),
-            )
         if panneau_ui.visible:
             notes_actives = sum(
                 1 for data in notes_state.values()
@@ -449,7 +449,18 @@ try:
                 True,
                 (190, 210, 255),
             )
-            surface_ui.blit(midi_label, (12, PARAMS["hauteur"] - 24))
+            bpm_status_label = pulse_font.render(
+                f"{tr(language, 'status_bpm')} {pulse_bpm:.0f} {bpm_mode}",
+                True,
+                (190, 210, 255),
+            )
+            status_line_height = pulse_font.get_linesize()
+            status_y = PARAMS["hauteur"] - 2 * status_line_height - 4
+            surface_ui.blit(midi_label, (12, status_y))
+            surface_ui.blit(
+                bpm_status_label,
+                (12, status_y + status_line_height),
+            )
         menu_ui.dessiner(surface_ui)
         renderer.draw_ui(surface_ui)
         renderer.present()

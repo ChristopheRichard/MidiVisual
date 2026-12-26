@@ -1,16 +1,29 @@
 import math
 
 RAYON_AIGU_REFERENCE = 10
+AMORTISSEMENT_RELACHE_REVERB_AIGU = 0.99
+AMORTISSEMENT_RELACHE_REVERB_GRAVE = 0.996
 
 
-def calculer_volume_global(notes_state, notes_reference=4.0, seuil=0.01):
-    energie_totale = sum(
-        note["velocite"] * note["energie"]
-        for note in notes_state.values()
-    )
-    if energie_totale <= seuil:
+def calculer_volume_global(
+    notes_state,
+    notes_reference=4.0,
+    seuil=0.01,
+    note_min=24,
+    note_max=96,
+):
+    plage_notes = max(1, note_max - note_min)
+    energie_brute = 0.0
+    energie_ponderee = 0.0
+    for note, data in notes_state.items():
+        energie_note = data["velocite"] * data["energie"]
+        ratio_grave = max(0.0, min(1.0, (note_max - note) / plage_notes))
+        energie_brute += energie_note
+        energie_ponderee += energie_note * (1.0 + ratio_grave)
+
+    if energie_brute <= seuil:
         return 0.0
-    return max(0.0, min(1.0, energie_totale / max(1.0, notes_reference)))
+    return max(0.0, min(1.0, energie_ponderee / max(1.0, notes_reference)))
 
 
 def calculer_energie_apres_temps(energie, amortissement_par_image, delta_time, fps):
@@ -18,6 +31,29 @@ def calculer_energie_apres_temps(energie, amortissement_par_image, delta_time, f
     if nombre_images == 0.0:
         return energie
     return energie * amortissement_par_image ** nombre_images
+
+
+def calculer_amortissement_relache(
+    amortissement_base,
+    reverberation,
+    note,
+    note_min,
+    note_max,
+):
+    intensite = max(0.0, min(1.0, reverberation))
+    plage_notes = max(1, note_max - note_min)
+    ratio_grave = max(0.0, min(1.0, (note_max - note) / plage_notes))
+    amortissement_reverberation = (
+        AMORTISSEMENT_RELACHE_REVERB_AIGU
+        + ratio_grave
+        * (
+            AMORTISSEMENT_RELACHE_REVERB_GRAVE
+            - AMORTISSEMENT_RELACHE_REVERB_AIGU
+        )
+    )
+    return amortissement_base + intensite * (
+        amortissement_reverberation - amortissement_base
+    )
 
 
 def calculer_facteur_croissance(progression, duree=0.18):
