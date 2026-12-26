@@ -8,20 +8,15 @@ from localization import tr
 
 # Liste des curseurs disponibles : (clé_dans_PARAMS, label_affiché, min, max, est_entier)
 SLIDERS_CONFIG = [
-    ("marge_x", "slider_margin", 50, 520, True),
     ("notes_reference_volume", "slider_notes_for_max_volume", 1.0, 12.0, False),
+    ("visibilite_portail", "slider_portal_visibility", 0.0, 0.5, False),
     ("rayon_min_aigu", "slider_min_treble_size", 8, 60, True),
     ("rayon_max_grave", "slider_max_bass_size", 80, 420, True),
     ("exposant_octave", "slider_octave_gap", 0.8, 3.0, False),
     ("exposant_velocite", "slider_velocity_curve", 0.5, 3.0, False),
-    ("seuil_ff", "slider_ff_threshold", 80, 126, True),
-    ("boost_blanc_ff", "slider_ff_white_intensity", 0.0, 1.0, False),
     ("alpha_base_min", "slider_soft_opacity", 2, 40, True),
     ("alpha_base_max", "slider_loud_opacity", 10, 120, True),
-    ("amortissement_relache", "slider_release_decay", 0.70, 0.98, False),
-    ("sourdine_brightness", "slider_una_corda_attenuation", 0.20, 1.00, False),
     ("tempo_pulsation", "slider_manual_tempo", 40, 200, True),
-    ("intensite_pulsation", "slider_global_motion", 0.0, 1.0, False),
 ]
 
 class PanneauReglages:

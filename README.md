@@ -4,7 +4,7 @@
 
 ## Français
 
-MidiVisual transforme les événements MIDI en visualisation animée. Chaque note devient une bulle colorée rendue par des shaders OpenGL : sa couleur suit la palette choisie, sa taille dépend de la hauteur de la note et son intensité de la vélocité. Le volume global et la pulsation musicale influencent également le rendu.
+MidiVisual transforme les événements MIDI en visualisation animée. Chaque note devient une bulle colorée rendue par des shaders OpenGL : sa couleur suit la palette choisie, sa taille dépend de la hauteur de la note et son intensité de la vélocité. Les notes jaillissent du centre et progressent vers l'extérieur dans un tunnel; leurs couleurs translucides se mêlent. Le portail central pulse à chaque temps, et sa taille ainsi que l'éclat du tunnel suivent le volume global. Les notes s'éteignent au note-off (ou avec la pédale sustain) et le rendu revient au noir lorsque l'énergie est retombée. L'amplification du cercle central et la vitesse de sortie du tunnel se règlent dans `config.py`.
 
 L’application reçoit les notes d’un clavier MIDI ou lit un fichier MIDI pour tester le rendu sans jouer. La lecture d’un fichier est visuelle par défaut ; elle peut aussi être envoyée à Pianoteq.
 
@@ -75,7 +75,7 @@ Les tests vérifient notamment le minutage MIDI, les commandes Lecture/Stop et l
 
 ## English
 
-MidiVisual turns MIDI events into an animated visualisation. Each note appears as a coloured bubble rendered with OpenGL shaders. Its colour follows the selected palette, its size depends on pitch, and its intensity depends on velocity. Overall volume and musical pulse also affect the animation.
+MidiVisual turns MIDI events into an animated visualisation. Each note appears as a coloured bubble rendered with OpenGL shaders. Its colour follows the selected palette, its size depends on pitch, and its intensity depends on velocity. Notes emerge from the centre and travel outward through a tunnel, blending their translucent colours. The central portal pulses on every beat, while its size and the tunnel's glow respond to overall volume. Notes fade after note-off (or while sustain is active), and the image returns to black once their energy has faded. Central-circle amplification and tunnel speed can be adjusted in `config.py`.
 
 The application can receive notes from a MIDI keyboard or play a MIDI file to test the visuals without performing. File playback is visual-only by default; it can also be sent to Pianoteq.
 

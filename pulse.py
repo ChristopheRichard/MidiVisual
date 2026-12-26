@@ -12,11 +12,15 @@ class PulseTracker:
     AUTO_TIMEOUT_SECONDS = 6.0
 
     def __init__(self, manual_bpm):
+        self._intervals = deque(maxlen=5)
+        self.reset(manual_bpm)
+
+    def reset(self, manual_bpm):
         self.period = 60.0 / self._clamp_bpm(manual_bpm)
         self.phase = 0.0
         self._last_onset = None
         self._last_valid_onset = None
-        self._intervals = deque(maxlen=5)
+        self._intervals.clear()
 
     def note_on(self, timestamp):
         if self._last_onset is None:

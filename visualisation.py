@@ -1,3 +1,6 @@
+import math
+
+
 def calculer_volume_global(notes_state, notes_reference=4.0, seuil=0.01):
     energie_totale = sum(
         note["velocite"] * note["energie"]
@@ -6,3 +9,45 @@ def calculer_volume_global(notes_state, notes_reference=4.0, seuil=0.01):
     if energie_totale <= seuil:
         return 0.0
     return max(0.0, min(1.0, energie_totale / max(1.0, notes_reference)))
+
+
+def calculer_energie_apres_temps(energie, amortissement_par_image, delta_time, fps):
+    nombre_images = max(0.0, delta_time) * max(0.0, fps)
+    if nombre_images == 0.0:
+        return energie
+    return energie * amortissement_par_image ** nombre_images
+
+
+def calculer_facteur_croissance(progression, duree=0.18):
+    facteur_initial = 0.48
+    facteur_final = 1.0
+    progression = max(0.0, progression)
+    duree = max(0.001, duree)
+    return facteur_initial + (facteur_final - facteur_initial) * (
+        1.0 - math.exp(-4.0 * progression / duree)
+    )
+
+
+def calculer_position_orbitale(
+    note,
+    progression,
+    note_min,
+    note_max,
+    largeur,
+    hauteur,
+    rayon_initial,
+    vitesse_sortie,
+    marge_x=0.0,
+):
+    plage_notes = max(1, note_max - note_min + 1)
+    ratio_note = max(0.0, min(1.0, (note - note_min) / plage_notes))
+    angle = -math.pi / 2.0 + ratio_note * 2.0 * math.pi
+    rayon = rayon_initial + max(0.0, progression) * vitesse_sortie
+    largeur_tunnel = max(0.0, largeur - 2.0 * max(0.0, marge_x))
+    echelle_largeur = largeur_tunnel / max(1.0, min(largeur, hauteur))
+    centre_x = largeur / 2.0
+    centre_y = hauteur / 2.0
+    return (
+        centre_x + math.cos(angle) * rayon * echelle_largeur,
+        centre_y + math.sin(angle) * rayon,
+    )

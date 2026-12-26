@@ -53,6 +53,19 @@ class PulseTrackerTests(unittest.TestCase):
         _, _, _, auto_active = tracker.update(0.1, 10.0, 90)
         self.assertFalse(auto_active)
 
+    def test_reset_clears_tempo_history_and_restarts_beat_phase(self):
+        tracker = PulseTracker(manual_bpm=90)
+        for timestamp in (0.0, 0.5, 1.0, 1.5):
+            tracker.note_on(timestamp)
+        tracker.update(0.1, 1.6, 90)
+
+        tracker.reset(manual_bpm=120)
+        phase, _, bpm, auto_active = tracker.update(0.0, 1.6, 120)
+
+        self.assertEqual(phase, 0.0)
+        self.assertEqual(bpm, 120)
+        self.assertFalse(auto_active)
+
 
 if __name__ == "__main__":
     unittest.main()

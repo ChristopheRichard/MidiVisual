@@ -5,7 +5,7 @@ import pygame
 
 from config import PARAMS
 from palette import PALETTES
-from ui_reglages import PanneauReglages
+from ui_reglages import PanneauReglages, SLIDERS_CONFIG
 
 
 class PaletteTests(unittest.TestCase):
@@ -20,6 +20,12 @@ class PaletteTests(unittest.TestCase):
     def setUp(self):
         self.palette_originale = PARAMS["palette_active"]
         self.addCleanup(PARAMS.__setitem__, "palette_active", self.palette_originale)
+        self.visibilite_portail_originale = PARAMS["visibilite_portail"]
+        self.addCleanup(
+            PARAMS.__setitem__,
+            "visibilite_portail",
+            self.visibilite_portail_originale,
+        )
 
     def test_palettes_cover_all_pitch_classes_with_rgb_values(self):
         for palette in PALETTES.values():
@@ -61,8 +67,45 @@ class PaletteTests(unittest.TestCase):
             "en",
         )
 
+    def test_portal_visibility_slider_updates_parameter_in_realtime(self):
+        panneau = PanneauReglages()
+        slider_index = next(
+            index
+            for index, (key, *_rest) in enumerate(SLIDERS_CONFIG)
+            if key == "visibilite_portail"
+        )
+        slider_y = panneau.y_depart + slider_index * panneau.espacement_y
+
+        panneau.gerer_evenement(
+            pygame.event.Event(
+                pygame.MOUSEBUTTONDOWN,
+                button=1,
+                pos=(panneau.largeur - 20, slider_y),
+            )
+        )
+
+        self.assertEqual(PARAMS["visibilite_portail"], 0.5)
+        self.assertLessEqual(
+            panneau.y_bouton_save + 32,
+            PARAMS["hauteur"],
+        )
+
+    def test_low_impact_controls_are_not_shown_in_settings_panel(self):
+        slider_keys = {key for key, *_rest in SLIDERS_CONFIG}
+        removed_keys = {
+            "marge_x",
+            "seuil_ff",
+            "boost_blanc_ff",
+            "amortissement_relache",
+            "sourdine_brightness",
+            "intensite_pulsation",
+        }
+
+        self.assertTrue(removed_keys.isdisjoint(slider_keys))
+
     def test_saving_settings_keeps_palette_choice_without_serializing_palettes(self):
         PARAMS["palette_active"] = "Contraste max"
+        PARAMS["visibilite_portail"] = 0.37
         panneau = PanneauReglages()
         file_mock = mock_open()
 
@@ -74,6 +117,7 @@ class PaletteTests(unittest.TestCase):
             for call in file_mock().write.call_args_list
         )
         self.assertIn("'palette_active': 'Contraste max'", contenu)
+        self.assertIn("'visibilite_portail': 0.37", contenu)
         self.assertNotIn("PALETTE_SCRIABINE", contenu)
 
 

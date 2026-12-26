@@ -1,3 +1,4 @@
+import math
 import unittest
 from unittest.mock import Mock, patch
 
@@ -32,6 +33,114 @@ class FullscreenRendererTests(unittest.TestCase):
                 renderer.toggle_fullscreen()
 
         self.assertFalse(renderer.fullscreen)
+
+
+class VolumeRendererTests(unittest.TestCase):
+    def test_full_volume_portal_fills_nearly_the_window_height(self):
+        renderer = object.__new__(ShadersRenderer)
+        renderer.width = 1280
+        renderer.height = 760
+        renderer.program = 1
+
+        with (
+            patch("render_shaders.glClear"),
+            patch("render_shaders.glUseProgram"),
+            patch("render_shaders.glColor4f"),
+            patch.object(renderer, "_set_mode"),
+            patch.object(renderer, "_draw_screen_quad"),
+            patch.object(renderer, "_quad") as draw_quad,
+        ):
+            renderer.begin_frame(1.0, 0.0, amplification_volume=2.0)
+
+        center_radius = renderer.height * 0.60
+        args = draw_quad.call_args.args
+        self.assertAlmostEqual(args[0], renderer.width / 2.0 - center_radius)
+        self.assertAlmostEqual(args[1], renderer.height / 2.0 - center_radius)
+        self.assertAlmostEqual(args[2], center_radius * 2.0)
+        self.assertAlmostEqual(args[3], center_radius * 2.0)
+
+    def test_portal_size_scales_progressively_with_global_volume(self):
+        renderer = object.__new__(ShadersRenderer)
+        renderer.width = 1280
+        renderer.height = 760
+        renderer.program = 1
+
+        with (
+            patch("render_shaders.glClear"),
+            patch("render_shaders.glUseProgram"),
+            patch("render_shaders.glColor4f"),
+            patch.object(renderer, "_set_mode"),
+            patch.object(renderer, "_draw_screen_quad"),
+            patch.object(renderer, "_quad") as draw_quad,
+        ):
+            renderer.begin_frame(0.4, 0.0, amplification_volume=2.0)
+            radius_at_40_percent = draw_quad.call_args.args[2] / 2.0
+            renderer.begin_frame(1.0, 0.0, amplification_volume=2.0)
+            radius_at_full_volume = draw_quad.call_args.args[2] / 2.0
+
+        self.assertAlmostEqual(radius_at_40_percent, radius_at_full_volume * 0.4)
+        self.assertLess(radius_at_40_percent, renderer.height * 0.60)
+
+    def test_center_portal_pulses_with_each_beat(self):
+        renderer = object.__new__(ShadersRenderer)
+        renderer.width = 1280
+        renderer.height = 760
+        renderer.program = 1
+
+        with (
+            patch("render_shaders.glClear"),
+            patch("render_shaders.glUseProgram"),
+            patch("render_shaders.glColor4f"),
+            patch.object(renderer, "_set_mode"),
+            patch.object(renderer, "_draw_screen_quad"),
+            patch.object(renderer, "_quad") as draw_quad,
+        ):
+            renderer.begin_frame(1.0, 0.0)
+            on_beat_diameter = draw_quad.call_args.args[2]
+            renderer.begin_frame(1.0, 0.5)
+            off_beat_diameter = draw_quad.call_args.args[2]
+
+        self.assertGreater(on_beat_diameter, off_beat_diameter)
+
+    def test_portal_remains_visible_at_low_global_volume(self):
+        renderer = object.__new__(ShadersRenderer)
+        renderer.width = 1280
+        renderer.height = 760
+        renderer.program = 1
+
+        with (
+            patch("render_shaders.glClear"),
+            patch("render_shaders.glUseProgram"),
+            patch("render_shaders.glColor4f"),
+            patch.object(renderer, "_set_mode") as set_mode,
+            patch.object(renderer, "_draw_screen_quad"),
+            patch.object(renderer, "_quad"),
+        ):
+            renderer.begin_frame(0.2, 0.0, visibilite_portail=0.4)
+
+        portal_call = next(
+            call.args for call in set_mode.call_args_list if call.args[0] == 2
+        )
+        self.assertAlmostEqual(portal_call[1], 0.4 * math.sqrt(0.2))
+
+    def test_silence_draws_no_tunnel_or_portal(self):
+        renderer = object.__new__(ShadersRenderer)
+        renderer.width = 1280
+        renderer.height = 760
+        renderer.program = 1
+
+        with (
+            patch("render_shaders.glClear"),
+            patch("render_shaders.glUseProgram"),
+            patch.object(renderer, "_set_mode") as set_mode,
+            patch.object(renderer, "_draw_screen_quad") as draw_background,
+            patch.object(renderer, "_quad") as draw_portal,
+        ):
+            renderer.begin_frame(0.0, 0.0)
+
+        set_mode.assert_not_called()
+        draw_background.assert_not_called()
+        draw_portal.assert_not_called()
 
 
 if __name__ == "__main__":

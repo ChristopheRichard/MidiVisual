@@ -3,7 +3,6 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 
 import mido
 import pygame
-import random
 import math
 from queue import Empty, SimpleQueue
 from time import perf_counter
@@ -16,7 +15,12 @@ from localization import tr
 from midi_cleanup import fermer_ports_midi
 from midi_file_player import MidiFileDialogError, MidiFilePlayer, choisir_fichier_midi
 from ui_reglages import PanneauReglages
-from visualisation import calculer_volume_global
+from visualisation import (
+    calculer_energie_apres_temps,
+    calculer_facteur_croissance,
+    calculer_position_orbitale,
+    calculer_volume_global,
+)
 
 
 # --- 1. CONNEXION AU CLAVIER MIDI (Entrée physique + Relais vers Pianoteq) ---
@@ -57,7 +61,13 @@ if midi_file_output == "PianoteqIn" and outport is None:
 print(f"Clavier lu : {port_clavier}  --->  Son envoyé vers : {port_audio}")
 
 notes_state = {
-    i: {"active": False, "sustain": False, "energie": 0.0, "velocite": 0.0, "x": 0.0, "y": 0.0, "vx": 0.0, "vy": 0.0}
+    i: {
+        "active": False,
+        "sustain": False,
+        "energie": 0.0,
+        "velocite": 0.0,
+        "age_visuel": 0.0,
+    }
     for i in range(128)
 }
 
@@ -99,22 +109,12 @@ def midi_callback(msg, relay_audio=True):
         pulse_onsets.put(perf_counter())
         n = msg.note
         vel_norm = msg.velocity / 127.0
-        plage_notes = max(1, PARAMS["note_max"] - PARAMS["note_min"])
-        ratio_x = max(0.0, min(1.0, (n - PARAMS["note_min"]) / plage_notes))
-
-        largeur = PARAMS["largeur"]
-        hauteur = PARAMS["hauteur"]
-        marge = PARAMS["marge_x"]
-        disp_y = PARAMS["dispersion_y"]
 
         notes_state[n]["active"] = True
         notes_state[n]["sustain"] = False
         notes_state[n]["velocite"] = vel_norm
         notes_state[n]["energie"] = 1.0
-        notes_state[n]["x"] = marge + ratio_x * (largeur - 2 * marge)
-        notes_state[n]["y"] = hauteur * PARAMS["position_y_base"] + random.uniform(-disp_y, disp_y)
-        notes_state[n]["vx"] = random.uniform(-PARAMS["vitesse_x_max"], PARAMS["vitesse_x_max"])
-        notes_state[n]["vy"] = random.uniform(PARAMS["vitesse_y_min"], PARAMS["vitesse_y_max"])
+        notes_state[n]["age_visuel"] = 0.0
 
     elif msg.type == 'note_off' or (msg.type == 'note_on' and msg.velocity == 0):
         notes_state[msg.note]["active"] = False
@@ -132,7 +132,6 @@ surface_ui = pygame.Surface((PARAMS["largeur"], PARAMS["hauteur"]), pygame.SRCAL
 
 # --- 3. BOUCLE DE RENDU ---
 running = True
-temps = 0.0
 
 panneau_ui = PanneauReglages()
 menu_ui = MenuApplication(
@@ -193,7 +192,6 @@ try:
         pulse_sway_x = math.sin(pulse_phase * 2.0 * math.pi) * 18.0 * motion_amount
         pulse_sway_y = math.cos(pulse_phase * 2.0 * math.pi) * 12.0 * motion_amount
 
-        temps += PARAMS["vitesse_temps"]
         for raw_event in pygame.event.get():
             event = normaliser_evenement_souris(
                 raw_event,
@@ -263,6 +261,7 @@ try:
                                 )
                 elif action == "midi_play":
                     if midi_file_player.start(perf_counter()):
+                        pulse_tracker.reset(PARAMS["tempo_pulsation"])
                         menu_ui.set_playing(True)
                     else:
                         menu_ui.set_notice(tr(language, "midi_file_empty"))
@@ -316,27 +315,53 @@ try:
 
             # 1. Enveloppe avec prise en compte de la pédale Sustain (CC 64)
             if data["active"]:
-                data["energie"] *= PARAMS["amortissement_tenu"]
+                amortissement = PARAMS["amortissement_tenu"]
             elif data["sustain"]:
-                data["energie"] *= PARAMS["amortissement_sustain"]
+                amortissement = PARAMS["amortissement_sustain"]
             else:
-                data["energie"] *= PARAMS["amortissement_relache"]
+                amortissement = PARAMS["amortissement_relache"]
+            data["energie"] = calculer_energie_apres_temps(
+                data["energie"],
+                amortissement,
+                delta_time,
+                PARAMS["fps"],
+            )
 
             if data["energie"] > PARAMS["seuil_energie_visible"]:
                 facteur_vitesse = PARAMS["sourdine_vitesse"] if una_corda_actif else 1.0
-                data["x"] += (data["vx"] + math.sin(temps + note) * PARAMS["amplitude_ondulation"]) * facteur_vitesse
-                data["y"] += data["vy"] * facteur_vitesse
+                data["age_visuel"] += delta_time * facteur_vitesse
+                x_orbite, y_orbite = calculer_position_orbitale(
+                    note,
+                    data["age_visuel"],
+                    PARAMS["note_min"],
+                    PARAMS["note_max"],
+                    PARAMS["largeur"],
+                    PARAMS["hauteur"],
+                    0.0,
+                    PARAMS["vitesse_sortie_tunnel"],
+                    PARAMS["marge_x"],
+                )
                 centre_x = PARAMS["largeur"] / 2
                 centre_y = PARAMS["hauteur"] / 2
-                dx = data["x"] - centre_x
-                dy = data["y"] - centre_y
+                dx = x_orbite - centre_x
+                dy = y_orbite - centre_y
                 x_rendu = centre_x + dx * pulse_zoom - dy * pulse_angle + pulse_sway_x
                 y_rendu = centre_y + dx * pulse_angle + dy * pulse_zoom + pulse_sway_y
 
                 ratio_grave = max(0.0, min(1.0, (PARAMS["note_max"] - note) / plage_notes))
                 rayon_octave = PARAMS["rayon_min_aigu"] + (ratio_grave ** PARAMS["exposant_octave"]) * PARAMS["rayon_max_grave"]
                 facteur_fin = PARAMS["ratio_taille_min_fin"] + (1.0 - PARAMS["ratio_taille_min_fin"]) * data["energie"]
-                rayon = max(5, int(rayon_octave * facteur_fin))
+                facteur_profondeur = min(1.8, 1.0 + data["age_visuel"] * 0.08)
+                facteur_croissance = calculer_facteur_croissance(data["age_visuel"])
+                rayon = max(
+                    5,
+                    int(
+                        rayon_octave
+                        * facteur_fin
+                        * facteur_profondeur
+                        * facteur_croissance
+                    ),
+                )
 
                 r_base, g_base, b_base = PALETTES[PARAMS["palette_active"]][note % 12]
                 vel_courbe = data["velocite"] ** PARAMS["exposant_velocite"]
@@ -382,7 +407,14 @@ try:
             notes_state,
             PARAMS["notes_reference_volume"],
         )
-        renderer.begin_frame(volume_global, pulse_phase)
+        if volume_global == 0.0:
+            notes_rendu.clear()
+        renderer.begin_frame(
+            volume_global,
+            pulse_phase,
+            PARAMS["amplification_volume_central"],
+            PARAMS["visibilite_portail"],
+        )
         for x_rendu, y_rendu, rayon, couleur, intensite in notes_rendu:
             renderer.draw_note(x_rendu, y_rendu, rayon, couleur, intensite)
 
