@@ -24,11 +24,38 @@ class FullscreenRendererTests(unittest.TestCase):
         self.assertTrue(renderer.fullscreen)
         viewport.assert_called_once_with(0, 0, 1920, 1080)
 
+    def test_false_toggle_return_uses_actual_display_fullscreen_state(self):
+        renderer = object.__new__(ShadersRenderer)
+        renderer.fullscreen = False
+        display_surface = Mock()
+        display_surface.get_size.return_value = (1920, 1080)
+        display_surface.get_flags.side_effect = [
+            pygame.FULLSCREEN,
+            0,
+        ]
+
+        with (
+            patch("render_shaders.pygame.display.toggle_fullscreen", return_value=False),
+            patch("render_shaders.pygame.display.get_surface", return_value=display_surface),
+            patch("render_shaders.glViewport") as viewport,
+        ):
+            renderer.toggle_fullscreen()
+            self.assertTrue(renderer.fullscreen)
+            renderer.toggle_fullscreen()
+
+        self.assertFalse(renderer.fullscreen)
+        viewport.assert_not_called()
+
     def test_unsupported_fullscreen_toggle_reports_error(self):
         renderer = object.__new__(ShadersRenderer)
         renderer.fullscreen = False
+        display_surface = Mock()
+        display_surface.get_flags.return_value = 0
 
-        with patch("render_shaders.pygame.display.toggle_fullscreen", return_value=False):
+        with (
+            patch("render_shaders.pygame.display.toggle_fullscreen", return_value=False),
+            patch("render_shaders.pygame.display.get_surface", return_value=display_surface),
+        ):
             with self.assertRaises(pygame.error):
                 renderer.toggle_fullscreen()
 

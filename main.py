@@ -4,6 +4,9 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import mido
 import pygame
 import math
+import sys
+import webbrowser
+from pathlib import Path
 from queue import Empty, SimpleQueue
 from time import perf_counter
 from config import PARAMS
@@ -23,6 +26,13 @@ from visualisation import (
     calculer_rayon_octave,
     calculer_volume_global,
 )
+
+
+def chemin_ressource(nom):
+    dossier_base = Path(
+        getattr(sys, "_MEIPASS", Path(__file__).resolve().parent)
+    )
+    return dossier_base / nom
 
 
 # --- 1. CONNEXION AU CLAVIER MIDI (Entrée physique + Relais vers Pianoteq) ---
@@ -129,6 +139,9 @@ inport = mido.open_input(port_clavier, callback=midi_callback)
 pygame.init()
 renderer = ShadersRenderer(PARAMS["largeur"], PARAMS["hauteur"])
 pygame.display.set_caption(tr(language, "app_title"))
+pygame.display.set_icon(
+    pygame.image.load(str(chemin_ressource(Path("assets") / "midivisual.ico")))
+)
 clock = pygame.time.Clock()
 surface_ui = pygame.Surface((PARAMS["largeur"], PARAMS["hauteur"]), pygame.SRCALPHA)
 
@@ -222,11 +235,30 @@ try:
                         menu_ui.set_notice(message)
                     else:
                         menu_ui.set_fullscreen(renderer.fullscreen)
+                elif action == "open_url":
+                    try:
+                        opened = webbrowser.open(value)
+                    except (webbrowser.Error, OSError) as exc:
+                        message = f"{tr(language, 'about_link_failed')}: {exc}"
+                        print(message)
+                        menu_ui.set_notice(message)
+                    else:
+                        if not opened:
+                            message = tr(language, "about_link_failed")
+                            print(message)
+                            menu_ui.set_notice(message)
                 elif action == "language":
                     language = value
                     PARAMS["language"] = language
                     pygame.display.set_caption(tr(language, "app_title"))
                     menu_ui.set_notice(tr(language, "settings_changed"))
+                elif action == "resolution":
+                    if value == (renderer.width, renderer.height):
+                        panneau_ui.resolution_a_sauvegarder = None
+                        menu_ui.set_notice(tr(language, "resolution_already_active"))
+                    else:
+                        panneau_ui.resolution_a_sauvegarder = value
+                        menu_ui.set_notice(tr(language, "resolution_restart_required"))
                 elif action == "midi_output":
                     if value not in ("none", "PianoteqIn"):
                         raise ValueError(f"Sortie MIDI fichier inconnue : {value}")
@@ -361,7 +393,6 @@ try:
                     PARAMS["note_min"],
                     PARAMS["note_max"],
                     PARAMS["rapport_taille_graves_aigus"],
-                    PARAMS["exposant_octave"],
                 )
                 facteur_fin = PARAMS["ratio_taille_min_fin"] + (1.0 - PARAMS["ratio_taille_min_fin"]) * data["energie"]
                 facteur_profondeur = min(1.8, 1.0 + data["age_visuel"] * 0.08)

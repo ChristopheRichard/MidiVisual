@@ -172,12 +172,20 @@ class ShadersRenderer:
         )
 
     def toggle_fullscreen(self):
-        if not pygame.display.toggle_fullscreen():
-            raise pygame.error("Le mode plein écran n'est pas pris en charge par cet affichage.")
-
-        self.fullscreen = not self.fullscreen
+        toggle_succeeded = pygame.display.toggle_fullscreen()
         display_surface = pygame.display.get_surface()
-        glViewport(0, 0, *display_surface.get_size())
+        if toggle_succeeded:
+            self.fullscreen = not self.fullscreen
+            glViewport(0, 0, *display_surface.get_size())
+        else:
+            fullscreen_active = bool(
+                display_surface.get_flags() & pygame.FULLSCREEN
+            )
+            if fullscreen_active == self.fullscreen:
+                raise pygame.error(
+                    "Le mode plein écran n'est pas pris en charge par cet affichage."
+                )
+            self.fullscreen = fullscreen_active
 
     @staticmethod
     def _compile_shader(shader_type, source):

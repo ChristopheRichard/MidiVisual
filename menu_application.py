@@ -3,6 +3,9 @@ from pathlib import Path
 
 from localization import tr
 
+LOOPMIDI_URL = "https://www.tobias-erichsen.de/software/loopmidi.html"
+APP_VERSION = "1.0"
+
 
 def normaliser_evenement_souris(event, taille_logique, taille_fenetre):
     if event.type not in (
@@ -29,6 +32,11 @@ def normaliser_evenement_souris(event, taille_logique, taille_fenetre):
 class MenuApplication:
     BAR_HEIGHT = 34
     ITEM_HEIGHT = 32
+    RESOLUTION_OPTIONS = (
+        (1280, 760),
+        (1344, 798),
+        (1408, 836),
+    )
 
     def __init__(
         self,
@@ -46,6 +54,10 @@ class MenuApplication:
 
         self.width = width
         self.height = height
+        self.resolution_options = list(self.RESOLUTION_OPTIONS)
+        if (width, height) not in self.resolution_options:
+            self.resolution_options.append((width, height))
+        self.selected_resolution = (width, height)
         self.midi_ports = tuple(midi_ports)
         self.selected_port = selected_port
         self.language = language
@@ -137,16 +149,26 @@ class MenuApplication:
                         if key.startswith("output:"):
                             self._close_menus()
                             return True, ("midi_output", key[len("output:"):])
+                        resolution_keys = {
+                            f"resolution:{width}x{height}": (width, height)
+                            for width, height in self.resolution_options
+                        }
+                        if key in resolution_keys:
+                            resolution = resolution_keys[key]
+                            self.selected_resolution = resolution
+                            self._close_menus()
+                            return True, ("resolution", resolution)
                 return True, None
 
             if self.menu_rect and self.menu_rect.collidepoint(event.pos):
                 for key, rect in self.root_rows.items():
                     if rect.collidepoint(event.pos):
-                        if key in ("keyboard", "output", "language"):
+                        if key in ("keyboard", "output", "language", "resolution"):
                             self.open_submenu = {
                                 "keyboard": "midi",
                                 "output": "output",
                                 "language": "language",
+                                "resolution": "resolution",
                             }[key]
                             self._layout_open_menu()
                             return True, None
@@ -159,6 +181,9 @@ class MenuApplication:
                         if key == "fullscreen":
                             self._close_menus()
                             return True, ("fullscreen", None)
+                        if key == "about_loopmidi":
+                            self._close_menus()
+                            return True, ("open_url", LOOPMIDI_URL)
                         return True, None
                 return True, None
 
@@ -227,7 +252,7 @@ class MenuApplication:
     def _layout_top_menus(self):
         self.top_rects = {}
         x = 8
-        for key in ("file", "view", "settings"):
+        for key in ("file", "view", "settings", "about"):
             label = self.font.render(tr(self.language, key), True, (235, 235, 245))
             rect = pygame.Rect(x, 2, label.get_width() + 24, self.BAR_HEIGHT - 4)
             self.top_rects[key] = rect
@@ -251,30 +276,42 @@ class MenuApplication:
             return [
                 ("keyboard", self.ITEM_HEIGHT, False),
                 ("output", self.ITEM_HEIGHT, False),
+                ("resolution", self.ITEM_HEIGHT, False),
                 ("language", self.ITEM_HEIGHT, False),
+            ]
+        if self.open_menu == "about":
+            return [
+                ("about_version", self.ITEM_HEIGHT, False),
+                ("about_description", self.ITEM_HEIGHT, False),
+                ("about_license", self.ITEM_HEIGHT, False),
+                ("about_loopmidi", self.ITEM_HEIGHT, False),
             ]
         return []
 
     def _root_item_label(self, key):
+        if key == "about_version":
+            return tr(self.language, "about_version").format(version=APP_VERSION)
         if key == "keyboard":
             return tr(self.language, "midi_keyboard") + "  >"
         if key == "language":
             return tr(self.language, "language") + "  >"
         if key == "output":
             return tr(self.language, "midi_output") + "  >"
+        if key == "resolution":
+            return tr(self.language, "resolution") + "  >"
         if key == "fullscreen":
-            mark = "x" if self.fullscreen else " "
-            return f"[{mark}] {tr(self.language, 'fullscreen')}"
+            return tr(self.language, "fullscreen")
         return tr(self.language, key)
 
     def _layout_open_menu(self):
         items = self._root_menu_items()
-        labels = []
-        for key, _, _ in items:
-            if key != "separator":
-                labels.append(self._root_item_label(key))
         menu_width = max(
-            (self.font.size(label)[0] + 30 for label in labels),
+            (
+                self.font.size(self._root_item_label(key))[0]
+                + (48 if key == "fullscreen" else 30)
+                for key, _, _ in items
+                if key != "separator"
+            ),
             default=170,
         )
         menu_width = max(170, menu_width)
@@ -297,6 +334,7 @@ class MenuApplication:
             "midi": "keyboard",
             "output": "output",
             "language": "language",
+            "resolution": "resolution",
         }[self.open_submenu]
         parent_rect = self.root_rows[parent_key]
         child_items = self._submenu_items()
@@ -342,6 +380,15 @@ class MenuApplication:
                     + "PianoteqIn",
                 ),
             ]
+        if self.open_submenu == "resolution":
+            return [
+                (
+                    f"resolution:{width}x{height}",
+                    ("[x] " if (width, height) == self.selected_resolution else "[ ] ")
+                    + f"{width} x {height}",
+                )
+                for width, height in self.resolution_options
+            ]
         return [
             ("language:fr", tr(self.language, "french")),
             ("language:en", tr(self.language, "english")),
@@ -354,8 +401,43 @@ class MenuApplication:
         pygame.draw.rect(surface, (85, 85, 110), self.menu_rect, 1, border_radius=4)
 
         for key, rect in self.root_rows.items():
-            label = self.font.render(self._root_item_label(key), True, (235, 235, 245))
-            surface.blit(label, (rect.x + 12, rect.y + 7))
+            label_color = (
+                (130, 190, 255)
+                if key == "about_loopmidi"
+                else (235, 235, 245)
+            )
+            label = self.font.render(self._root_item_label(key), True, label_color)
+            if key == "fullscreen":
+                checkbox = pygame.Rect(rect.x + 12, rect.y + 8, 16, 16)
+                pygame.draw.rect(
+                    surface,
+                    (190, 190, 205),
+                    checkbox,
+                    1,
+                    border_radius=2,
+                )
+                if self.fullscreen:
+                    pygame.draw.lines(
+                        surface,
+                        (100, 220, 150),
+                        False,
+                        (
+                            (checkbox.x + 3, checkbox.y + 8),
+                            (checkbox.x + 6, checkbox.y + 11),
+                            (checkbox.x + 13, checkbox.y + 4),
+                        ),
+                        2,
+                    )
+                surface.blit(label, (rect.x + 36, rect.y + 7))
+            else:
+                surface.blit(label, (rect.x + 12, rect.y + 7))
+                if key == "about_loopmidi":
+                    pygame.draw.line(
+                        surface,
+                        label_color,
+                        (rect.x + 12, rect.y + 25),
+                        (rect.x + 12 + label.get_width(), rect.y + 25),
+                    )
 
         if self.open_menu == "file":
             separator_y = self.root_rows["quit"].top - 5

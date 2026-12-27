@@ -169,8 +169,8 @@ class NoteAnimationTests(unittest.TestCase):
         low_note_decay = calculer_amortissement_relache(0.91, 1.0, 24, 24, 96)
 
         self.assertEqual(current_decay, 0.91)
-        self.assertAlmostEqual(high_note_decay, 0.99)
-        self.assertAlmostEqual(low_note_decay, 0.996)
+        self.assertAlmostEqual(high_note_decay, 0.992)
+        self.assertAlmostEqual(low_note_decay, 0.997)
         self.assertGreater(
             calculer_energie_apres_temps(1.0, high_note_decay, 1.0, 60),
             calculer_energie_apres_temps(1.0, current_decay, 1.0, 60),
@@ -183,16 +183,39 @@ class NoteAnimationTests(unittest.TestCase):
 
 class NoteSizeTests(unittest.TestCase):
     def test_size_ratio_controls_bass_to_treble_difference(self):
-        treble_radius = calculer_rayon_octave(96, 24, 96, 17.6, 1.85)
-        bass_radius = calculer_rayon_octave(24, 24, 96, 17.6, 1.85)
+        treble_radius = calculer_rayon_octave(96, 24, 96, 17.6)
+        bass_radius = calculer_rayon_octave(24, 24, 96, 17.6)
 
         self.assertEqual(treble_radius, 10)
         self.assertEqual(bass_radius, 176)
         self.assertAlmostEqual(bass_radius / treble_radius, 17.6)
 
+    def test_size_ratio_between_octaves_is_constant(self):
+        radii = [
+            calculer_rayon_octave(note, 24, 96, 17.6)
+            for note in range(24, 97, 12)
+        ]
+        octave_ratios = [
+            radii[index] / radii[index + 1]
+            for index in range(len(radii) - 1)
+        ]
+
+        for ratio in octave_ratios[1:]:
+            self.assertAlmostEqual(ratio, octave_ratios[0])
+
+    def test_slider_endpoints_cover_subtle_to_nearly_screen_height_sizes(self):
+        slight_bass_radius = calculer_rayon_octave(24, 24, 96, 1.05)
+        slight_treble_radius = calculer_rayon_octave(96, 24, 96, 1.05)
+        large_bass_radius = calculer_rayon_octave(24, 24, 96, 36.0)
+        treble_radius = calculer_rayon_octave(96, 24, 96, 36.0)
+
+        self.assertAlmostEqual(slight_bass_radius / slight_treble_radius, 1.05)
+        self.assertAlmostEqual(large_bass_radius * 2 / 760, 720 / 760)
+        self.assertEqual(treble_radius, 10)
+
     def test_size_ratio_of_one_gives_all_notes_the_reference_radius(self):
         for note in (24, 60, 96):
-            self.assertEqual(calculer_rayon_octave(note, 24, 96, 1.0, 1.85), 10)
+            self.assertEqual(calculer_rayon_octave(note, 24, 96, 1.0), 10)
 
 
 if __name__ == "__main__":

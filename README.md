@@ -75,6 +75,17 @@ python -m unittest discover -s tests -v
 
 Les tests vérifient notamment le minutage MIDI, les commandes Lecture/Stop et les menus. Ils ne lancent pas la fenêtre graphique OpenGL.
 
+### Créer le dossier Windows pour Inno Setup
+
+Depuis PowerShell, à la racine du projet :
+
+```powershell
+python -m pip install -r requirements-build.txt
+python -m PyInstaller --noconfirm --clean MidiVisual.spec
+```
+
+Le script `midivisual.iss` utilise le dossier `dist\MidiVisual`. Compile-le avec Inno Setup Compiler ; l’installeur est généré dans `setup-output\MidiVisual-Setup-1.0.exe`. Dans la version installée, les réglages sauvegardés seront conservés dans `%APPDATA%\MidiVisual\config.json`.
+
 ## English
 
 MidiVisual turns MIDI events into an animated visualisation. Each note appears as a coloured bubble rendered with OpenGL shaders. Its colour follows the selected palette, its size depends on pitch, and its intensity depends on velocity. Overall volume estimates note power from velocity and energy, then converts it to visual amplitude; lower notes contribute more than higher notes. The “Bass/treble size ratio” slider adjusts the size difference between low and high notes; “Trajectory spacing” controls how close their paths are. Above 1, distant notes can return to similar paths after circling the centre. The “Reverberation” slider extends note release after note-off and sustain ends; lower notes retain their energy longer than higher notes. Notes emerge from the centre and travel outward through a tunnel, blending their translucent colours. The central portal pulses on every beat, while its size and the tunnel's glow respond to overall volume. Notes fade after note-off (or while sustain is active), and the image returns to black once their energy has faded. Pulse intensity and tempo (which also controls tunnel speed) can be adjusted in the calibration panel [Tab]; central-circle amplification remains configurable in `config.py`.
@@ -147,3 +158,14 @@ python -m unittest discover -s tests -v
 ```
 
 The tests cover MIDI event timing, Play/Stop controls, and menu interactions. They do not open the OpenGL application window.
+
+### Build the Windows folder for Inno Setup
+
+From PowerShell at the project root:
+
+```powershell
+python -m pip install -r requirements-build.txt
+python -m PyInstaller --noconfirm --clean MidiVisual.spec
+```
+
+The `midivisual.iss` script uses the `dist\MidiVisual` folder. Compile it with Inno Setup Compiler; the installer is generated at `setup-output\MidiVisual-Setup-1.0.exe`. In the installed version, saved settings are stored in `%APPDATA%\MidiVisual\config.json`.

@@ -54,6 +54,36 @@ class ApplicationMenuTests(unittest.TestCase):
         self.assertTrue(consumed)
         self.assertEqual(action, ("midi_output", "PianoteqIn"))
 
+    def test_selecting_resolution_returns_the_startup_resolution(self):
+        self.open_submenu("resolution")
+
+        consumed, action = self.click(
+            self.menu.submenu_rows["resolution:1408x836"]
+        )
+
+        self.assertTrue(consumed)
+        self.assertEqual(action, ("resolution", (1408, 836)))
+        self.assertEqual(self.menu.selected_resolution, (1408, 836))
+
+    def test_about_menu_opens_the_loopmidi_website(self):
+        self.click(self.menu.top_rects["about"])
+        self.menu.dessiner(self.surface)
+
+        self.assertIn("about_version", self.menu.root_rows)
+        self.assertIn("about_description", self.menu.root_rows)
+        self.assertIn("about_license", self.menu.root_rows)
+        self.assertEqual(self.menu._root_item_label("about_version"), "Version 1.0")
+        consumed, action = self.click(self.menu.root_rows["about_loopmidi"])
+
+        self.assertTrue(consumed)
+        self.assertEqual(
+            action,
+            (
+                "open_url",
+                "https://www.tobias-erichsen.de/software/loopmidi.html",
+            ),
+        )
+
     def test_language_selection_updates_menu_language(self):
         self.open_submenu("language")
 
@@ -100,6 +130,20 @@ class ApplicationMenuTests(unittest.TestCase):
 
         self.assertTrue(consumed)
         self.assertEqual(action, ("fullscreen", None))
+
+    def test_fullscreen_menu_checkbox_tracks_fullscreen_state(self):
+        self.menu.set_fullscreen(True)
+        self.click(self.menu.top_rects["view"])
+        self.menu.dessiner(self.surface)
+        fullscreen_rect = self.menu.root_rows["fullscreen"]
+        check_pixel = (fullscreen_rect.x + 15, fullscreen_rect.y + 16)
+
+        self.assertEqual(self.surface.get_at(check_pixel)[:3], (100, 220, 150))
+
+        self.menu.set_fullscreen(False)
+        self.menu.dessiner(self.surface)
+
+        self.assertNotEqual(self.surface.get_at(check_pixel)[:3], (100, 220, 150))
 
     def test_quit_click_is_translated_from_fullscreen_window_coordinates(self):
         logical_size = (1280, 760)

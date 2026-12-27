@@ -1,8 +1,8 @@
 import math
 
 RAYON_AIGU_REFERENCE = 10
-AMORTISSEMENT_RELACHE_REVERB_AIGU = 0.99
-AMORTISSEMENT_RELACHE_REVERB_GRAVE = 0.996
+AMORTISSEMENT_RELACHE_REVERB_AIGU = 0.992
+AMORTISSEMENT_RELACHE_REVERB_GRAVE = 0.997
 EXPOSANT_VELOCITE_VOLUME = 3.5
 
 
@@ -102,10 +102,8 @@ def calculer_position_orbitale(
     )
 
 
-def calculer_rayon_octave(note, note_min, note_max, rapport_taille, exposant_octave):
+def calculer_rayon_octave(note, note_min, note_max, rapport_taille):
     plage_notes = max(1, note_max - note_min)
     ratio_grave = max(0.0, min(1.0, (note_max - note) / plage_notes))
     rapport_taille = max(1.0, rapport_taille)
-    return RAYON_AIGU_REFERENCE * (
-        1.0 + ratio_grave**exposant_octave * (rapport_taille - 1.0)
-    )
+    return RAYON_AIGU_REFERENCE * rapport_taille**ratio_grave

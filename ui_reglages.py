@@ -1,8 +1,10 @@
 # ui_reglages.py — Panneau de calibrage en direct (touche Tab pour afficher/masquer)
-import pygame
+import json
 import pprint
+import pygame
+import sys
 from pathlib import Path
-from config import PARAMS
+from config import PARAMS, chemin_config_utilisateur
 from palette import PALETTES
 from localization import tr
 
@@ -13,8 +15,7 @@ SLIDERS_CONFIG = [
     ("intensite_pulsation", "slider_pulse_intensity", 0.0, 1.0, False),
     ("reverberation", "slider_reverberation", 0.0, 1.0, False),
     ("ecart_trajectoires", "slider_trajectory_spacing", 0.1, 1.5, False),
-    ("rapport_taille_graves_aigus", "slider_bass_treble_size_ratio", 1.0, 20.0, False),
-    ("exposant_octave", "slider_octave_gap", 0.8, 3.0, False),
+    ("rapport_taille_graves_aigus", "slider_bass_treble_size_ratio", 1.05, 36.0, False),
     ("exposant_velocite", "slider_velocity_curve", 0.5, 3.0, False),
     ("alpha_base_min", "slider_soft_opacity", 2, 40, True),
     ("alpha_base_max", "slider_loud_opacity", 10, 120, True),
@@ -32,6 +33,7 @@ class PanneauReglages:
         self.largeur = 315
         self.slider_actif = None
         self.message_sauvegarde = 0
+        self.resolution_a_sauvegarder = None
         self.font = pygame.font.SysFont("segoeui", 13)
         self.font_titre = pygame.font.SysFont("segoeui", 15, bold=True)
 
@@ -112,14 +114,27 @@ class PanneauReglages:
         PARAMS[cle] = int(round(val)) if est_int else round(val, 3)
 
     def sauvegarder_config(self):
-        config_path = Path(__file__).resolve().with_name("config.py")
-        with config_path.open("w", encoding="utf-8") as f:
-            f.write("# config.py — Généré/sauvegardé depuis le tableau de contrôle\n\n")
-            f.write("PARAMS = ")
-            f.write(pprint.pformat(PARAMS, indent=4, sort_dicts=False))
-            f.write("\n")
+        params_a_sauvegarder = PARAMS.copy()
+        if self.resolution_a_sauvegarder is not None:
+            (
+                params_a_sauvegarder["largeur"],
+                params_a_sauvegarder["hauteur"],
+            ) = self.resolution_a_sauvegarder
+        if getattr(sys, "frozen", False):
+            config_path = chemin_config_utilisateur()
+            config_path.parent.mkdir(parents=True, exist_ok=True)
+            with config_path.open("w", encoding="utf-8") as f:
+                json.dump(params_a_sauvegarder, f, ensure_ascii=False, indent=4)
+                f.write("\n")
+        else:
+            config_path = Path(__file__).resolve().with_name("config.py")
+            with config_path.open("w", encoding="utf-8") as f:
+                f.write("# config.py — Généré/sauvegardé depuis le tableau de contrôle\n\n")
+                f.write("PARAMS = ")
+                f.write(pprint.pformat(params_a_sauvegarder, indent=4, sort_dicts=False))
+                f.write("\n")
         self.message_sauvegarde = 120
-        print("Paramètres sauvegardés dans config.py !")
+        print(f"Paramètres sauvegardés dans {config_path} !")
 
     def dessiner(self, screen, pedales_state, language="fr"):
         if not self.visible:

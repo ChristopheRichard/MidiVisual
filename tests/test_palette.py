@@ -1,5 +1,9 @@
+import json
+import os
+import tempfile
 import unittest
 from unittest.mock import mock_open, patch
+from pathlib import Path
 
 import pygame
 
@@ -154,11 +158,21 @@ class PaletteTests(unittest.TestCase):
             pygame.event.Event(
                 pygame.MOUSEBUTTONDOWN,
                 button=1,
+                pos=(20, slider_y),
+            )
+        )
+
+        self.assertEqual(PARAMS["rapport_taille_graves_aigus"], 1.05)
+
+        panneau.gerer_evenement(
+            pygame.event.Event(
+                pygame.MOUSEBUTTONDOWN,
+                button=1,
                 pos=(panneau.largeur - 20, slider_y),
             )
         )
 
-        self.assertEqual(PARAMS["rapport_taille_graves_aigus"], 20.0)
+        self.assertEqual(PARAMS["rapport_taille_graves_aigus"], 36.0)
 
     def test_slider_values_normalize_to_zero_one_range(self):
         self.assertEqual(normaliser_valeur_slider(1.0, 1.0, 12.0), 0.0)
@@ -232,6 +246,47 @@ class PaletteTests(unittest.TestCase):
         self.assertIn("'palette_active': 'Contraste max'", contenu)
         self.assertIn("'visibilite_portail': 0.37", contenu)
         self.assertNotIn("PALETTE_SCRIABINE", contenu)
+
+    def test_saving_pending_resolution_does_not_apply_it_to_current_session(self):
+        largeur_actuelle = PARAMS["largeur"]
+        hauteur_actuelle = PARAMS["hauteur"]
+        panneau = PanneauReglages()
+        panneau.resolution_a_sauvegarder = (1408, 836)
+        file_mock = mock_open()
+
+        with patch("ui_reglages.Path.open", file_mock):
+            panneau.sauvegarder_config()
+
+        contenu = "".join(
+            call.args[0]
+            for call in file_mock().write.call_args_list
+        )
+        self.assertIn("'largeur': 1408", contenu)
+        self.assertIn("'hauteur': 836", contenu)
+        self.assertEqual(PARAMS["largeur"], largeur_actuelle)
+        self.assertEqual(PARAMS["hauteur"], hauteur_actuelle)
+
+    def test_frozen_settings_are_saved_to_user_appdata(self):
+        largeur_actuelle = PARAMS["largeur"]
+        hauteur_actuelle = PARAMS["hauteur"]
+        panneau = PanneauReglages()
+        panneau.resolution_a_sauvegarder = (1408, 836)
+
+        with tempfile.TemporaryDirectory() as appdata:
+            with (
+                patch("ui_reglages.sys.frozen", True, create=True),
+                patch.dict(os.environ, {"APPDATA": appdata}),
+            ):
+                panneau.sauvegarder_config()
+
+            config_path = Path(appdata) / "MidiVisual" / "config.json"
+            with config_path.open("r", encoding="utf-8") as fichier:
+                params_enregistres = json.load(fichier)
+
+        self.assertEqual(params_enregistres["largeur"], 1408)
+        self.assertEqual(params_enregistres["hauteur"], 836)
+        self.assertEqual(PARAMS["largeur"], largeur_actuelle)
+        self.assertEqual(PARAMS["hauteur"], hauteur_actuelle)
 
 
 if __name__ == "__main__":
