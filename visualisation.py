@@ -86,11 +86,15 @@ def calculer_position_orbitale(
     vitesse_sortie,
     marge_x=0.0,
     ecart_trajectoires=1.0,
+    phase_mesure=None,
 ):
     plage_notes = max(1, note_max - note_min + 1)
     ratio_note = max(0.0, min(1.0, (note - note_min) / plage_notes))
-    ecart_trajectoires = max(0.0, min(1.5, ecart_trajectoires))
-    angle = -math.pi / 2.0 + ratio_note * 2.0 * math.pi * ecart_trajectoires
+    if phase_mesure is None:
+        ecart_trajectoires = max(0.0, min(1.5, ecart_trajectoires))
+        angle = -math.pi / 2.0 + ratio_note * 2.0 * math.pi * ecart_trajectoires
+    else:
+        angle = -math.pi / 2.0 + (phase_mesure % 1.0) * 2.0 * math.pi
     rayon = rayon_initial + max(0.0, progression) * vitesse_sortie
     largeur_tunnel = max(0.0, largeur - 2.0 * max(0.0, marge_x))
     echelle_largeur = largeur_tunnel / max(1.0, min(largeur, hauteur))

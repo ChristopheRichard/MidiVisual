@@ -9,6 +9,7 @@ from OpenGL.GL import (
     GL_FRAGMENT_SHADER,
     GL_LINEAR,
     GL_LINK_STATUS,
+    GL_ONE,
     GL_RGBA,
     GL_SRC_ALPHA,
     GL_TEXTURE_2D,
@@ -85,6 +86,10 @@ void main() {
         float alpha = u_energy * v_color.a * core;
         vec3 note_color = v_color.rgb * (1.0 - edge_shadow * 0.20);
         gl_FragColor = vec4(note_color, alpha);
+    } else if (u_mode == 4) {
+        float distance_from_center = length(v_uv);
+        float glow = exp(-distance_from_center * distance_from_center * 5.0);
+        gl_FragColor = vec4(v_color.rgb, u_energy * v_color.a * glow);
     } else if (u_mode == 1) {
         vec2 point = (v_uv * 2.0 - 1.0) * vec2(u_aspect, 1.0);
         float radius = length(point);
@@ -186,6 +191,7 @@ class ShadersRenderer:
                     "Le mode plein écran n'est pas pris en charge par cet affichage."
                 )
             self.fullscreen = fullscreen_active
+        pygame.mouse.set_visible(not self.fullscreen)
 
     @staticmethod
     def _compile_shader(shader_type, source):
@@ -271,10 +277,23 @@ class ShadersRenderer:
                 (1.0, 1.0),
             )
 
-    def draw_note(self, x, y, radius, color, intensity):
+    def draw_note(self, x, y, radius, color, intensity, intensite_halo=0.8):
         outer_radius = radius * 1.3
-        self._set_mode(0, intensity)
+        glow_radius = outer_radius * 2.0
+        facteur_halo = 0.225 * max(0.0, min(1.0, intensite_halo))
+        self._set_mode(4, intensity * facteur_halo)
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE)
         glColor4f(color[0] / 255.0, color[1] / 255.0, color[2] / 255.0, 1.0)
+        self._quad(
+            x - glow_radius,
+            y - glow_radius,
+            glow_radius * 2.0,
+            glow_radius * 2.0,
+            (-1.0, -1.0),
+            (1.0, 1.0),
+        )
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+        self._set_mode(0, intensity)
         self._quad(
             x - outer_radius,
             y - outer_radius,

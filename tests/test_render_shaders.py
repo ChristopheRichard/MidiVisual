@@ -3,8 +3,54 @@ import unittest
 from unittest.mock import Mock, patch
 
 import pygame
+from OpenGL.GL import GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_SRC_ALPHA
 
 from render_shaders import ShadersRenderer
+
+
+class NoteColorBlendTests(unittest.TestCase):
+    def test_note_draws_a_soft_additive_halo_before_its_unchanged_core(self):
+        renderer = object.__new__(ShadersRenderer)
+
+        with (
+            patch("render_shaders.glBlendFunc") as blend_func,
+            patch("render_shaders.glColor4f"),
+            patch.object(renderer, "_set_mode") as set_mode,
+            patch.object(renderer, "_quad") as draw_quad,
+        ):
+            renderer.draw_note(100, 120, 10, (200, 100, 50), 0.5)
+
+        self.assertEqual(
+            [call.args for call in blend_func.call_args_list],
+            [
+                (GL_SRC_ALPHA, GL_ONE),
+                (GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA),
+            ],
+        )
+        self.assertEqual(set_mode.call_args_list[0].args[0], 4)
+        self.assertAlmostEqual(set_mode.call_args_list[0].args[1], 0.09)
+        self.assertEqual(set_mode.call_args_list[1].args, (0, 0.5))
+        self.assertGreater(
+            draw_quad.call_args_list[0].args[2],
+            draw_quad.call_args_list[1].args[2],
+        )
+
+    def test_chord_halo_intensity_scales_from_off_to_slightly_above_current(self):
+        renderer = object.__new__(ShadersRenderer)
+
+        with (
+            patch("render_shaders.glBlendFunc"),
+            patch("render_shaders.glColor4f"),
+            patch.object(renderer, "_set_mode") as set_mode,
+            patch.object(renderer, "_quad"),
+        ):
+            renderer.draw_note(100, 120, 10, (200, 100, 50), 0.5, 0.0)
+            renderer.draw_note(100, 120, 10, (200, 100, 50), 0.5, 1.0)
+
+        self.assertEqual(set_mode.call_args_list[0].args, (4, 0.0))
+        self.assertEqual(set_mode.call_args_list[1].args, (0, 0.5))
+        self.assertEqual(set_mode.call_args_list[2].args, (4, 0.1125))
+        self.assertEqual(set_mode.call_args_list[3].args, (0, 0.5))
 
 
 class FullscreenRendererTests(unittest.TestCase):
@@ -18,11 +64,13 @@ class FullscreenRendererTests(unittest.TestCase):
             patch("render_shaders.pygame.display.toggle_fullscreen", return_value=True),
             patch("render_shaders.pygame.display.get_surface", return_value=display_surface),
             patch("render_shaders.glViewport") as viewport,
+            patch("render_shaders.pygame.mouse.set_visible") as set_visible,
         ):
             renderer.toggle_fullscreen()
 
         self.assertTrue(renderer.fullscreen)
         viewport.assert_called_once_with(0, 0, 1920, 1080)
+        set_visible.assert_called_once_with(False)
 
     def test_false_toggle_return_uses_actual_display_fullscreen_state(self):
         renderer = object.__new__(ShadersRenderer)
@@ -38,6 +86,7 @@ class FullscreenRendererTests(unittest.TestCase):
             patch("render_shaders.pygame.display.toggle_fullscreen", return_value=False),
             patch("render_shaders.pygame.display.get_surface", return_value=display_surface),
             patch("render_shaders.glViewport") as viewport,
+            patch("render_shaders.pygame.mouse.set_visible") as set_visible,
         ):
             renderer.toggle_fullscreen()
             self.assertTrue(renderer.fullscreen)
@@ -45,6 +94,10 @@ class FullscreenRendererTests(unittest.TestCase):
 
         self.assertFalse(renderer.fullscreen)
         viewport.assert_not_called()
+        self.assertEqual(
+            [call.args[0] for call in set_visible.call_args_list],
+            [False, True],
+        )
 
     def test_unsupported_fullscreen_toggle_reports_error(self):
         renderer = object.__new__(ShadersRenderer)

@@ -17,6 +17,7 @@ from menu_application import MenuApplication, normaliser_evenement_souris
 from localization import tr
 from midi_cleanup import fermer_ports_midi
 from midi_file_player import MidiFileDialogError, MidiFilePlayer, choisir_fichier_midi
+from startup_errors import afficher_erreur_demarrage
 from ui_reglages import PanneauReglages
 from visualisation import (
     calculer_amortissement_relache,
@@ -51,7 +52,9 @@ in_ports = mido.get_input_names()
 print("Ports d'entrée disponibles :", in_ports)
 
 if not in_ports:
-    raise SystemExit("Aucun port MIDI d'entrée disponible. Connectez le clavier puis relancez l'application.")
+    message = tr(language, "no_midi_input_startup")
+    afficher_erreur_demarrage(message, tr(language, "app_title"))
+    raise SystemExit(message)
 
 if PARAMS["port_clavier"]:
     port_clavier = next((p for p in in_ports if PARAMS["port_clavier"].lower() in p.lower()), in_ports[0])
@@ -79,6 +82,7 @@ notes_state = {
         "energie": 0.0,
         "velocite": 0.0,
         "age_visuel": 0.0,
+        "instant_onset": None,
     }
     for i in range(128)
 }
@@ -90,6 +94,7 @@ pedales_state = {
 
 pulse_tracker = PulseTracker(PARAMS["tempo_pulsation"])
 pulse_onsets = SimpleQueue()
+note_onset_events = SimpleQueue()
 midi_activity = {"messages": 0, "notes_on": 0}
 
 
@@ -118,7 +123,8 @@ def midi_callback(msg, relay_audio=True):
     # 3. Analyse des notes pour la visualisation
     elif msg.type == 'note_on' and msg.velocity > 0:
         midi_activity["notes_on"] += 1
-        pulse_onsets.put(perf_counter())
+        instant_onset = perf_counter()
+        pulse_onsets.put(instant_onset)
         n = msg.note
         vel_norm = msg.velocity / 127.0
 
@@ -127,6 +133,8 @@ def midi_callback(msg, relay_audio=True):
         notes_state[n]["velocite"] = vel_norm
         notes_state[n]["energie"] = 1.0
         notes_state[n]["age_visuel"] = 0.0
+        notes_state[n]["instant_onset"] = instant_onset
+        note_onset_events.put((n, vel_norm, instant_onset))
 
     elif msg.type == 'note_off' or (msg.type == 'note_on' and msg.velocity == 0):
         notes_state[msg.note]["active"] = False
@@ -159,7 +167,10 @@ menu_ui = MenuApplication(
 )
 midi_file_player = MidiFilePlayer()
 pulse_font = pygame.font.SysFont("segoeui", 15, bold=True)
+fullscreen_hint_font = pygame.font.SysFont("segoeui", 24, bold=True)
+fullscreen_hint_until = 0
 last_frame_time = perf_counter()
+notes_evenements_visuels = []
 if midi_output_unavailable_at_start:
     message = tr(language, "midi_output_unavailable")
     print(message)
@@ -195,12 +206,26 @@ try:
                 pulse_tracker.note_on(pulse_onsets.get_nowait())
             except Empty:
                 break
+        while True:
+            try:
+                note, velocite, instant_onset = note_onset_events.get_nowait()
+            except Empty:
+                break
+            notes_evenements_visuels.append(
+                {
+                    "note": note,
+                    "velocite": velocite,
+                    "instant_onset": instant_onset,
+                    "age_visuel": 0.0,
+                }
+            )
 
         pulse_phase, pulse_value, pulse_bpm, pulse_auto = pulse_tracker.update(
             delta_time,
             frame_time,
             PARAMS["tempo_pulsation"],
         )
+        phase_mesure = pulse_tracker.phase_mesure(PARAMS["temps_par_mesure"])
         motion_amount = max(0.0, min(1.0, PARAMS["intensite_pulsation"]))
         pulse_angle = math.sin(pulse_phase * 2.0 * math.pi) * 0.035 * motion_amount
         pulse_zoom = 1.0 + 0.055 * motion_amount * pulse_value
@@ -215,6 +240,19 @@ try:
             )
             if event.type == pygame.QUIT:
                 running = False
+                continue
+
+            if renderer.fullscreen:
+                if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+                    try:
+                        renderer.toggle_fullscreen()
+                    except pygame.error as exc:
+                        message = f"{tr(language, 'fullscreen_failed')}: {exc}"
+                        print(message)
+                        menu_ui.set_notice(message)
+                    else:
+                        menu_ui.set_fullscreen(renderer.fullscreen)
+                        fullscreen_hint_until = 0
                 continue
 
             menu_consumed, menu_action = menu_ui.gerer_evenement(event)
@@ -235,6 +273,11 @@ try:
                         menu_ui.set_notice(message)
                     else:
                         menu_ui.set_fullscreen(renderer.fullscreen)
+                        fullscreen_hint_until = (
+                            pygame.time.get_ticks() + 5000
+                            if renderer.fullscreen
+                            else 0
+                        )
                 elif action == "open_url":
                     try:
                         opened = webbrowser.open(value)
@@ -335,6 +378,66 @@ try:
             break
 
         una_corda_actif = pedales_state["una_corda"]
+        duree_mesure = pulse_tracker.period * max(
+            1,
+            min(8, int(PARAMS["temps_par_mesure"])),
+        )
+        notes_evenements_visuels = [
+            evenement
+            for evenement in notes_evenements_visuels
+            if frame_time - evenement["instant_onset"] < duree_mesure
+        ]
+        marqueurs_rythme = []
+        for evenement in notes_evenements_visuels:
+            evenement["age_visuel"] += delta_time * (
+                PARAMS["sourdine_vitesse"] if una_corda_actif else 1.0
+            )
+            progression_mesure = pulse_tracker.phase_mesure_depuis_onset(
+                phase_mesure,
+                frame_time - evenement["instant_onset"],
+                PARAMS["temps_par_mesure"],
+            )
+            x_marqueur, y_marqueur = calculer_position_orbitale(
+                evenement["note"],
+                evenement["age_visuel"],
+                PARAMS["note_min"],
+                PARAMS["note_max"],
+                PARAMS["largeur"],
+                PARAMS["hauteur"],
+                0.0,
+                PARAMS["tempo_pulsation"],
+                PARAMS["marge_x"],
+                phase_mesure=progression_mesure,
+            )
+            centre_x = PARAMS["largeur"] / 2
+            centre_y = PARAMS["hauteur"] / 2
+            dx = x_marqueur - centre_x
+            dy = y_marqueur - centre_y
+            x_marqueur = (
+                centre_x + dx * pulse_zoom - dy * pulse_angle + pulse_sway_x
+            )
+            y_marqueur = (
+                centre_y + dx * pulse_angle + dy * pulse_zoom + pulse_sway_y
+            )
+            ratio_duree = max(
+                0.0,
+                1.0
+                - (frame_time - evenement["instant_onset"]) / duree_mesure,
+            )
+            r_marqueur, g_marqueur, b_marqueur = PALETTES[PARAMS["palette_active"]][
+                evenement["note"] % 12
+            ]
+            marqueurs_rythme.append(
+                (
+                    x_marqueur,
+                    y_marqueur,
+                    (r_marqueur, g_marqueur, b_marqueur),
+                    evenement["velocite"]
+                    * ratio_duree
+                    * 0.7
+                    * PARAMS["brillance_noyau_rythmique"],
+                )
+            )
 
         # D'abord les notes relâchées, puis les notes tenues (ou maintenues au sustain) au premier plan
         notes_a_dessiner = sorted(
@@ -369,6 +472,11 @@ try:
             if data["energie"] > PARAMS["seuil_energie_visible"]:
                 facteur_vitesse = PARAMS["sourdine_vitesse"] if una_corda_actif else 1.0
                 data["age_visuel"] += delta_time * facteur_vitesse
+                phase_note = pulse_tracker.phase_mesure_depuis_onset(
+                    phase_mesure,
+                    frame_time - data["instant_onset"],
+                    PARAMS["temps_par_mesure"],
+                )
                 x_orbite, y_orbite = calculer_position_orbitale(
                     note,
                     data["age_visuel"],
@@ -379,7 +487,7 @@ try:
                     0.0,
                     PARAMS["tempo_pulsation"],
                     PARAMS["marge_x"],
-                    PARAMS["ecart_trajectoires"],
+                    phase_mesure=phase_note,
                 )
                 centre_x = PARAMS["largeur"] / 2
                 centre_y = PARAMS["hauteur"] / 2
@@ -464,35 +572,70 @@ try:
             PARAMS["intensite_pulsation"],
         )
         for x_rendu, y_rendu, rayon, couleur, intensite in notes_rendu:
-            renderer.draw_note(x_rendu, y_rendu, rayon, couleur, intensite)
+            renderer.draw_note(
+                x_rendu,
+                y_rendu,
+                rayon,
+                couleur,
+                intensite,
+                intensite_halo=PARAMS["intensite_halo_accords"],
+            )
+        for x_marqueur, y_marqueur, couleur, intensite in marqueurs_rythme:
+            renderer.draw_note(
+                x_marqueur,
+                y_marqueur,
+                4,
+                couleur,
+                intensite,
+                intensite_halo=PARAMS["intensite_halo_accords"],
+            )
 
         surface_ui.fill((0, 0, 0, 0))
-        if volume_global > 0.0 or panneau_ui.visible:
-            panneau_ui.dessiner(surface_ui, pedales_state, language)
-        if panneau_ui.visible:
-            notes_actives = sum(
-                1 for data in notes_state.values()
-                if data["active"] or data["sustain"]
-            )
-            midi_label = pulse_font.render(
-                f"MIDI {midi_activity['messages']} | {tr(language, 'status_notes')} "
-                f"{notes_actives} | {tr(language, 'status_volume')} {volume_global:.2f}",
-                True,
-                (190, 210, 255),
-            )
-            bpm_status_label = pulse_font.render(
-                f"{tr(language, 'status_bpm')} {pulse_bpm:.0f} {bpm_mode}",
-                True,
-                (190, 210, 255),
-            )
-            status_line_height = pulse_font.get_linesize()
-            status_y = PARAMS["hauteur"] - 2 * status_line_height - 4
-            surface_ui.blit(midi_label, (12, status_y))
-            surface_ui.blit(
-                bpm_status_label,
-                (12, status_y + status_line_height),
-            )
-        menu_ui.dessiner(surface_ui)
+        if renderer.fullscreen:
+            if pygame.time.get_ticks() < fullscreen_hint_until:
+                hint = fullscreen_hint_font.render(
+                    tr(language, "fullscreen_escape_hint"),
+                    True,
+                    (245, 245, 255),
+                )
+                hint_rect = hint.get_rect(
+                    center=(PARAMS["largeur"] // 2, PARAMS["hauteur"] - 56)
+                )
+                background_rect = hint_rect.inflate(36, 20)
+                pygame.draw.rect(
+                    surface_ui,
+                    (24, 24, 36, 220),
+                    background_rect,
+                    border_radius=8,
+                )
+                surface_ui.blit(hint, hint_rect)
+        else:
+            if volume_global > 0.0 or panneau_ui.visible:
+                panneau_ui.dessiner(surface_ui, pedales_state, language)
+            if panneau_ui.visible:
+                notes_actives = sum(
+                    1 for data in notes_state.values()
+                    if data["active"] or data["sustain"]
+                )
+                midi_label = pulse_font.render(
+                    f"MIDI {midi_activity['messages']} | {tr(language, 'status_notes')} "
+                    f"{notes_actives} | {tr(language, 'status_volume')} {volume_global:.2f}",
+                    True,
+                    (190, 210, 255),
+                )
+                bpm_status_label = pulse_font.render(
+                    f"{tr(language, 'status_bpm')} {pulse_bpm:.0f} {bpm_mode}",
+                    True,
+                    (190, 210, 255),
+                )
+                status_line_height = pulse_font.get_linesize()
+                status_y = PARAMS["hauteur"] - 2 * status_line_height - 4
+                surface_ui.blit(midi_label, (12, status_y))
+                surface_ui.blit(
+                    bpm_status_label,
+                    (12, status_y + status_line_height),
+                )
+            menu_ui.dessiner(surface_ui)
         renderer.draw_ui(surface_ui)
         renderer.present()
 

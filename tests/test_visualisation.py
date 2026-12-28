@@ -81,6 +81,19 @@ class PositionOrbitaleTests(unittest.TestCase):
         self.assertAlmostEqual(right[0], 120)
         self.assertAlmostEqual(right[1], 100)
 
+    def test_measure_phase_controls_angle_independently_of_pitch(self):
+        on_beat = calculer_position_orbitale(
+            24, 0, 24, 95, 200, 200, 20, 10, phase_mesure=0.0
+        )
+        between_beats = calculer_position_orbitale(
+            95, 0, 24, 95, 200, 200, 20, 10, phase_mesure=0.25
+        )
+
+        self.assertAlmostEqual(on_beat[0], 100)
+        self.assertAlmostEqual(on_beat[1], 80)
+        self.assertAlmostEqual(between_beats[0], 120)
+        self.assertAlmostEqual(between_beats[1], 100)
+
     def test_notes_progress_outward_over_time(self):
         near = calculer_position_orbitale(48, 0, 24, 95, 200, 200, 20, 10)
         far = calculer_position_orbitale(48, 3, 24, 95, 200, 200, 20, 10)

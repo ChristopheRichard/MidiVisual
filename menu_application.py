@@ -4,7 +4,7 @@ from pathlib import Path
 from localization import tr
 
 LOOPMIDI_URL = "https://www.tobias-erichsen.de/software/loopmidi.html"
-APP_VERSION = "1.0"
+APP_VERSION = "1.1"
 
 
 def normaliser_evenement_souris(event, taille_logique, taille_fenetre):

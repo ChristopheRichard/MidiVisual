@@ -58,11 +58,11 @@ class PaletteTests(unittest.TestCase):
             "tempo_pulsation",
             self.tempo_pulsation_original,
         )
-        self.ecart_trajectoires_original = PARAMS["ecart_trajectoires"]
+        self.temps_par_mesure_original = PARAMS["temps_par_mesure"]
         self.addCleanup(
             PARAMS.__setitem__,
-            "ecart_trajectoires",
-            self.ecart_trajectoires_original,
+            "temps_par_mesure",
+            self.temps_par_mesure_original,
         )
 
     def test_palettes_cover_all_pitch_classes_with_rgb_values(self):
@@ -202,11 +202,11 @@ class PaletteTests(unittest.TestCase):
 
             self.assertEqual(PARAMS[key], expected_value)
 
-    def test_trajectory_spacing_slider_updates_parameter(self):
+    def test_beats_per_measure_slider_updates_parameter(self):
         slider_index = next(
             index
             for index, (key, *_rest) in enumerate(SLIDERS_CONFIG)
-            if key == "ecart_trajectoires"
+            if key == "temps_par_mesure"
         )
         panneau = PanneauReglages()
         slider_y = panneau.y_depart + slider_index * panneau.espacement_y
@@ -219,7 +219,7 @@ class PaletteTests(unittest.TestCase):
             )
         )
 
-        self.assertEqual(PARAMS["ecart_trajectoires"], 0.1)
+        self.assertEqual(PARAMS["temps_par_mesure"], 1)
         panneau.gerer_evenement(
             pygame.event.Event(
                 pygame.MOUSEBUTTONDOWN,
@@ -228,7 +228,7 @@ class PaletteTests(unittest.TestCase):
             )
         )
 
-        self.assertEqual(PARAMS["ecart_trajectoires"], 1.5)
+        self.assertEqual(PARAMS["temps_par_mesure"], 8)
 
     def test_saving_settings_keeps_palette_choice_without_serializing_palettes(self):
         PARAMS["palette_active"] = "Contraste max"
@@ -246,6 +246,12 @@ class PaletteTests(unittest.TestCase):
         self.assertIn("'palette_active': 'Contraste max'", contenu)
         self.assertIn("'visibilite_portail': 0.37", contenu)
         self.assertNotIn("PALETTE_SCRIABINE", contenu)
+        self.assertIn(
+            "from config_storage import charger_config_utilisateur, "
+            "chemin_config_utilisateur",
+            contenu,
+        )
+        compile(contenu, "config.py", "exec")
 
     def test_saving_pending_resolution_does_not_apply_it_to_current_session(self):
         largeur_actuelle = PARAMS["largeur"]

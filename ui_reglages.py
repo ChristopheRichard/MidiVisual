@@ -13,13 +13,15 @@ SLIDERS_CONFIG = [
     ("notes_reference_volume", "slider_notes_for_max_volume", 1.0, 12.0, False),
     ("visibilite_portail", "slider_portal_visibility", 0.0, 0.5, False),
     ("intensite_pulsation", "slider_pulse_intensity", 0.0, 1.0, False),
+    ("brillance_noyau_rythmique", "slider_rhythm_core_brightness", 0.0, 1.0, False),
+    ("intensite_halo_accords", "slider_chord_halo", 0.0, 1.0, False),
     ("reverberation", "slider_reverberation", 0.0, 1.0, False),
-    ("ecart_trajectoires", "slider_trajectory_spacing", 0.1, 1.5, False),
     ("rapport_taille_graves_aigus", "slider_bass_treble_size_ratio", 1.05, 36.0, False),
     ("exposant_velocite", "slider_velocity_curve", 0.5, 3.0, False),
     ("alpha_base_min", "slider_soft_opacity", 2, 40, True),
     ("alpha_base_max", "slider_loud_opacity", 10, 120, True),
     ("tempo_pulsation", "slider_tempo_tunnel_speed", 40, 200, True),
+    ("temps_par_mesure", "slider_beats_per_measure", 1, 8, True),
 ]
 
 
@@ -130,9 +132,17 @@ class PanneauReglages:
             config_path = Path(__file__).resolve().with_name("config.py")
             with config_path.open("w", encoding="utf-8") as f:
                 f.write("# config.py — Généré/sauvegardé depuis le tableau de contrôle\n\n")
+                f.write("import sys\n")
+                f.write(
+                    "from config_storage import "
+                    "charger_config_utilisateur, chemin_config_utilisateur\n\n\n"
+                )
                 f.write("PARAMS = ")
                 f.write(pprint.pformat(params_a_sauvegarder, indent=4, sort_dicts=False))
-                f.write("\n")
+                f.write(
+                    '\n\n\nif getattr(sys, "frozen", False):\n'
+                    "    charger_config_utilisateur(PARAMS, chemin_config_utilisateur())\n"
+                )
         self.message_sauvegarde = 120
         print(f"Paramètres sauvegardés dans {config_path} !")
 
@@ -174,7 +184,11 @@ class PanneauReglages:
             val = PARAMS.get(cle, vmin)
             ratio = normaliser_valeur_slider(val, vmin, vmax)
 
-            texte_val = str(val) if cle == "tempo_pulsation" else f"{ratio:.2f}"
+            texte_val = (
+                str(val)
+                if cle in ("tempo_pulsation", "temps_par_mesure")
+                else f"{ratio:.2f}"
+            )
             lbl = self.font.render(f"{tr(language, label)} : {texte_val}", True, (210, 210, 225))
             panneau.blit(lbl, (x_debut, y))
 
