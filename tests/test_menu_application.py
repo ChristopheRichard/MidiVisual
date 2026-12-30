@@ -72,7 +72,7 @@ class ApplicationMenuTests(unittest.TestCase):
         self.assertIn("about_version", self.menu.root_rows)
         self.assertIn("about_description", self.menu.root_rows)
         self.assertIn("about_license", self.menu.root_rows)
-        self.assertEqual(self.menu._root_item_label("about_version"), "Version 1.1")
+        self.assertEqual(self.menu._root_item_label("about_version"), "Version 1.2")
         consumed, action = self.click(self.menu.root_rows["about_loopmidi"])
 
         self.assertTrue(consumed)

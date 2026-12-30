@@ -88,7 +88,7 @@ python -m pip install -r requirements-build.txt
 python -m PyInstaller --noconfirm --clean MidiVisual.spec
 ```
 
-Le script `midivisual.iss` utilise le dossier `dist\MidiVisual`. Compile-le avec Inno Setup Compiler ; l’installeur est généré dans `setup-output\MidiVisual-Setup-1.1.exe`. Dans la version installée, les réglages sauvegardés seront conservés dans `%APPDATA%\MidiVisual\config.json`.
+Le script `midivisual.iss` utilise le dossier `dist\MidiVisual`. Compile-le avec Inno Setup Compiler ; l’installeur est généré dans `setup-output\MidiVisual-Setup-1.2.exe`. Dans la version installée, les réglages sauvegardés seront conservés dans `%APPDATA%\MidiVisual\config.json`.
 
 ## English
 
@@ -176,4 +176,4 @@ python -m pip install -r requirements-build.txt
 python -m PyInstaller --noconfirm --clean MidiVisual.spec
 ```
 
-The `midivisual.iss` script uses the `dist\MidiVisual` folder. Compile it with Inno Setup Compiler; the installer is generated at `setup-output\MidiVisual-Setup-1.1.exe`. In the installed version, saved settings are stored in `%APPDATA%\MidiVisual\config.json`.
+The `midivisual.iss` script uses the `dist\MidiVisual` folder. Compile it with Inno Setup Compiler; the installer is generated at `setup-output\MidiVisual-Setup-1.2.exe`. In the installed version, saved settings are stored in `%APPDATA%\MidiVisual\config.json`.

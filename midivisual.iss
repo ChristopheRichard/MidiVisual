@@ -3,7 +3,7 @@
 ; Non-commercial use only.
 
 #define MyAppName "MidiVisual"
-#define MyAppVersion "1.1"
+#define MyAppVersion "1.2"
 #define MyAppPublisher "RICHARD Christophe"
 #define MyAppURL "https://github.com/ChristopheRichard/MidiVisual"
 #define MyAppExeName "MidiVisual.exe"
@@ -35,7 +35,7 @@ LicenseFile=LICENSE.txt
 ; Uncomment the following line to run in non administrative install mode (install for current user only).
 ;PrivilegesRequired=lowest
 OutputDir=setup-output
-OutputBaseFilename=MidiVisual-Setup-1.1
+OutputBaseFilename=MidiVisual-Setup-1.2
 SetupIconFile=assets\midivisual.ico
 SolidCompression=yes
 WizardStyle=modern dynamic
