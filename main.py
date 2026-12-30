@@ -26,7 +26,11 @@ from visualisation import (
     calculer_position_orbitale,
     calculer_rayon_octave,
     calculer_volume_global,
+    creer_note_redeclenchee,
+    reactiver_note_redeclenchee,
 )
+
+NOTE_REDECLENCHEMENT_DELAI_MAX = 1.0
 
 
 def chemin_ressource(nom):
@@ -83,6 +87,7 @@ notes_state = {
         "velocite": 0.0,
         "age_visuel": 0.0,
         "instant_onset": None,
+        "phase_mesure_onset": None,
     }
     for i in range(128)
 }
@@ -95,6 +100,7 @@ pedales_state = {
 pulse_tracker = PulseTracker(PARAMS["tempo_pulsation"])
 pulse_onsets = SimpleQueue()
 note_onset_events = SimpleQueue()
+note_animation_events = SimpleQueue()
 midi_activity = {"messages": 0, "notes_on": 0}
 
 
@@ -128,17 +134,37 @@ def midi_callback(msg, relay_audio=True):
         n = msg.note
         vel_norm = msg.velocity / 127.0
 
+        animation_precedente = creer_note_redeclenchee(n, notes_state[n])
+        if animation_precedente is not None:
+            note_animation_events.put(
+                {
+                    "type": "retrigger",
+                    "data": animation_precedente,
+                    "instant": instant_onset,
+                }
+            )
         notes_state[n]["active"] = True
         notes_state[n]["sustain"] = False
         notes_state[n]["velocite"] = vel_norm
         notes_state[n]["energie"] = 1.0
         notes_state[n]["age_visuel"] = 0.0
         notes_state[n]["instant_onset"] = instant_onset
+        notes_state[n]["phase_mesure_onset"] = None
         note_onset_events.put((n, vel_norm, instant_onset))
 
     elif msg.type == 'note_off' or (msg.type == 'note_on' and msg.velocity == 0):
         notes_state[msg.note]["active"] = False
         notes_state[msg.note]["sustain"] = pedales_state["sustain"]
+        donnees_relachement = notes_state[msg.note].copy()
+        note_animation_events.put(
+            {
+                "type": "release",
+                "note": msg.note,
+                "instant": perf_counter(),
+                "sustain": pedales_state["sustain"],
+                "data": donnees_relachement,
+            }
+        )
 
 inport = mido.open_input(port_clavier, callback=midi_callback)
 
@@ -171,6 +197,8 @@ fullscreen_hint_font = pygame.font.SysFont("segoeui", 24, bold=True)
 fullscreen_hint_until = 0
 last_frame_time = perf_counter()
 notes_evenements_visuels = []
+notes_redeclenchees = []
+relachements_en_attente = {}
 if midi_output_unavailable_at_start:
     message = tr(language, "midi_output_unavailable")
     print(message)
@@ -217,6 +245,7 @@ try:
                     "velocite": velocite,
                     "instant_onset": instant_onset,
                     "age_visuel": 0.0,
+                    "phase_mesure_onset": None,
                 }
             )
 
@@ -226,6 +255,69 @@ try:
             PARAMS["tempo_pulsation"],
         )
         phase_mesure = pulse_tracker.phase_mesure(PARAMS["temps_par_mesure"])
+        while True:
+            try:
+                animation_event = note_animation_events.get_nowait()
+            except Empty:
+                break
+            if animation_event["type"] == "retrigger":
+                note = animation_event["data"]["note"]
+                relachement = relachements_en_attente.pop(note, None)
+                if relachement is not None:
+                    delai = animation_event["instant"] - relachement["instant"]
+                    reactiver_note_redeclenchee(
+                        animation_event["data"],
+                        relachement["data"],
+                        delai,
+                        NOTE_REDECLENCHEMENT_DELAI_MAX,
+                    )
+                notes_redeclenchees.append(animation_event["data"])
+            else:
+                relachements_en_attente[animation_event["note"]] = animation_event
+
+        instant_courant = perf_counter()
+        for note, relachement in list(relachements_en_attente.items()):
+            if (
+                instant_courant - relachement["instant"]
+                > NOTE_REDECLENCHEMENT_DELAI_MAX
+            ):
+                del relachements_en_attente[note]
+
+        if not pedales_state["sustain"]:
+            for note_data in notes_redeclenchees:
+                if not note_data["active"]:
+                    note_data["sustain"] = False
+
+        for note_data in notes_state.values():
+            if (
+                note_data["instant_onset"] is not None
+                and note_data["phase_mesure_onset"] is None
+            ):
+                note_data["phase_mesure_onset"] = (
+                    pulse_tracker.phase_mesure_depuis_onset(
+                        phase_mesure,
+                        frame_time - note_data["instant_onset"],
+                        PARAMS["temps_par_mesure"],
+                    )
+                )
+        for note_data in notes_redeclenchees:
+            if note_data["phase_mesure_onset"] is None:
+                note_data["phase_mesure_onset"] = (
+                    pulse_tracker.phase_mesure_depuis_onset(
+                        phase_mesure,
+                        frame_time - note_data["instant_onset"],
+                        PARAMS["temps_par_mesure"],
+                    )
+                )
+        for evenement in notes_evenements_visuels:
+            if evenement["phase_mesure_onset"] is None:
+                evenement["phase_mesure_onset"] = (
+                    pulse_tracker.phase_mesure_depuis_onset(
+                        phase_mesure,
+                        frame_time - evenement["instant_onset"],
+                        PARAMS["temps_par_mesure"],
+                    )
+                )
         motion_amount = max(0.0, min(1.0, PARAMS["intensite_pulsation"]))
         pulse_angle = math.sin(pulse_phase * 2.0 * math.pi) * 0.035 * motion_amount
         pulse_zoom = 1.0 + 0.055 * motion_amount * pulse_value
@@ -361,6 +453,9 @@ try:
                         for note_data in notes_state.values():
                             note_data["active"] = False
                             note_data["sustain"] = False
+                        for note_data in notes_redeclenchees:
+                            note_data["active"] = False
+                            note_data["sustain"] = False
                         pedales_state["sustain"] = False
                         pedales_state["una_corda"] = False
                         menu_ui.set_notice(tr(language, "settings_changed"))
@@ -392,11 +487,6 @@ try:
             evenement["age_visuel"] += delta_time * (
                 PARAMS["sourdine_vitesse"] if una_corda_actif else 1.0
             )
-            progression_mesure = pulse_tracker.phase_mesure_depuis_onset(
-                phase_mesure,
-                frame_time - evenement["instant_onset"],
-                PARAMS["temps_par_mesure"],
-            )
             x_marqueur, y_marqueur = calculer_position_orbitale(
                 evenement["note"],
                 evenement["age_visuel"],
@@ -407,7 +497,7 @@ try:
                 0.0,
                 PARAMS["tempo_pulsation"],
                 PARAMS["marge_x"],
-                phase_mesure=progression_mesure,
+                phase_mesure=evenement["phase_mesure_onset"],
             )
             centre_x = PARAMS["largeur"] / 2
             centre_y = PARAMS["hauteur"] / 2
@@ -440,14 +530,21 @@ try:
             )
 
         # D'abord les notes relâchées, puis les notes tenues (ou maintenues au sustain) au premier plan
-        notes_a_dessiner = sorted(
-            range(128),
-            key=lambda n: (notes_state[n]["active"] or notes_state[n]["sustain"], n)
+        notes_a_dessiner = [
+            (note, notes_state[note]) for note in range(128)
+        ]
+        notes_a_dessiner.extend(
+            (note_data["note"], note_data) for note_data in notes_redeclenchees
+        )
+        notes_a_dessiner.sort(
+            key=lambda item: (
+                item[1]["active"] or item[1]["sustain"],
+                item[0],
+            )
         )
         notes_rendu = []
 
-        for note in notes_a_dessiner:
-            data = notes_state[note]
+        for note, data in notes_a_dessiner:
             if not data["active"] and data["energie"] == 0.0:
                 continue
 
@@ -474,11 +571,6 @@ try:
             if data["energie"] > PARAMS["seuil_energie_visible"]:
                 facteur_vitesse = PARAMS["sourdine_vitesse"] if una_corda_actif else 1.0
                 data["age_visuel"] += delta_time * facteur_vitesse
-                phase_note = pulse_tracker.phase_mesure_depuis_onset(
-                    phase_mesure,
-                    frame_time - data["instant_onset"],
-                    PARAMS["temps_par_mesure"],
-                )
                 x_orbite, y_orbite = calculer_position_orbitale(
                     note,
                     data["age_visuel"],
@@ -489,7 +581,7 @@ try:
                     0.0,
                     PARAMS["tempo_pulsation"],
                     PARAMS["marge_x"],
-                    phase_mesure=phase_note,
+                    phase_mesure=data["phase_mesure_onset"],
                 )
                 centre_x = PARAMS["largeur"] / 2
                 centre_y = PARAMS["hauteur"] / 2
@@ -557,6 +649,18 @@ try:
                     )
                 )
 
+        duree_trajectoire_max = (
+            math.hypot(PARAMS["largeur"] / 2, PARAMS["hauteur"] / 2)
+            / max(1.0, PARAMS["tempo_pulsation"])
+        )
+        notes_redeclenchees = [
+            note_data
+            for note_data in notes_redeclenchees
+            if (
+                note_data["energie"] > PARAMS["seuil_energie_visible"]
+                and note_data["age_visuel"] < duree_trajectoire_max
+            )
+        ]
         volume_global = calculer_volume_global(
             notes_state,
             PARAMS["notes_reference_volume"],

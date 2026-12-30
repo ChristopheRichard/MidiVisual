@@ -8,6 +8,8 @@ from visualisation import (
     calculer_position_orbitale,
     calculer_rayon_octave,
     calculer_volume_global,
+    creer_note_redeclenchee,
+    reactiver_note_redeclenchee,
 )
 
 
@@ -83,6 +85,62 @@ class VolumeGlobalTests(unittest.TestCase):
                 {60: {"velocite": 1.0, "energie": 0.75}}
             ),
         )
+
+
+class NoteRetriggerTests(unittest.TestCase):
+    def test_retrigger_copies_an_in_flight_note_without_resetting_it(self):
+        previous = {
+            "active": False,
+            "sustain": False,
+            "energie": 0.8,
+            "velocite": 0.7,
+            "age_visuel": 1.2,
+            "instant_onset": 3.0,
+            "phase_mesure_onset": 0.4,
+        }
+
+        animation = creer_note_redeclenchee(67, previous)
+
+        self.assertEqual(animation["note"], 67)
+        self.assertEqual(animation["instant_onset"], 3.0)
+        self.assertEqual(animation["age_visuel"], 1.2)
+        self.assertEqual(animation["phase_mesure_onset"], 0.4)
+        self.assertIsNot(animation, previous)
+        previous["age_visuel"] = 0.0
+        self.assertEqual(animation["age_visuel"], 1.2)
+
+    def test_retrigger_does_not_copy_an_invisible_note(self):
+        self.assertIsNone(
+            creer_note_redeclenchee(67, {"energie": 0.0})
+        )
+
+    def test_quick_retrigger_preserves_the_previous_note_energy(self):
+        animation = {"active": False, "sustain": False, "energie": 0.9}
+
+        reactivated = reactiver_note_redeclenchee(
+            animation,
+            {"energie": 1.0},
+            delai=0.3,
+            delai_max=1.0,
+        )
+
+        self.assertTrue(reactivated)
+        self.assertTrue(animation["active"])
+        self.assertEqual(animation["energie"], 1.0)
+
+    def test_late_retrigger_does_not_restore_released_note_energy(self):
+        animation = {"active": False, "sustain": False, "energie": 0.6}
+
+        reactivated = reactiver_note_redeclenchee(
+            animation,
+            {"energie": 1.0},
+            delai=1.2,
+            delai_max=1.0,
+        )
+
+        self.assertFalse(reactivated)
+        self.assertFalse(animation["active"])
+        self.assertEqual(animation["energie"], 0.6)
 
 
 class PositionOrbitaleTests(unittest.TestCase):

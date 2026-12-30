@@ -37,6 +37,23 @@ def calculer_volume_global(
     return math.sqrt(puissance_normalisee)
 
 
+def creer_note_redeclenchee(note, note_data):
+    if note_data["energie"] <= 0.0:
+        return None
+    animation = note_data.copy()
+    animation["note"] = note
+    return animation
+
+
+def reactiver_note_redeclenchee(note_data, donnees_relachement, delai, delai_max):
+    if not 0.0 <= delai <= delai_max:
+        return False
+    note_data["active"] = True
+    note_data["sustain"] = False
+    note_data["energie"] = donnees_relachement["energie"]
+    return True
+
+
 def calculer_energie_apres_temps(energie, amortissement_par_image, delta_time, fps):
     nombre_images = max(0.0, delta_time) * max(0.0, fps)
     if nombre_images == 0.0:
