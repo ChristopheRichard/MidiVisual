@@ -70,6 +70,20 @@ class VolumeGlobalTests(unittest.TestCase):
 
         self.assertEqual(calculer_volume_global(notes), 1.0)
 
+    def test_zero_energy_notes_do_not_change_global_volume(self):
+        notes = {
+            note: {"velocite": 1.0, "energie": 0.0}
+            for note in range(128)
+        }
+        notes[60]["energie"] = 0.75
+
+        self.assertEqual(
+            calculer_volume_global(notes),
+            calculer_volume_global(
+                {60: {"velocite": 1.0, "energie": 0.75}}
+            ),
+        )
+
 
 class PositionOrbitaleTests(unittest.TestCase):
     def test_pitch_sets_position_around_center(self):

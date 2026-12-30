@@ -55,4 +55,33 @@ PALETTES = {
         10: (245, 205, 215),
         11: (145, 215, 230),
     },
+        "Rimski-Korsakov (Majeur)": {
+        0: (255, 255, 255),   # Do majeur - Blanc pur
+        1: (105, 65, 45),     # Réb majeur - Brun sombre, métallique
+        2: (245, 200, 45),    # Ré majeur - Jaune / Brun doré
+        3: (30, 50, 120),     # Mib majeur - Bleu foncé
+        4: (15, 82, 186),     # Mi majeur - Bleu saphir / Bleu nuit
+        5: (50, 175, 75),     # Fa majeur - Vert franc (printemps)
+        6: (115, 130, 115),   # Fa# majeur - Gris-vert indéfini
+        7: (165, 145, 70),    # Sol majeur - Brun-doré / Vert olive
+        8: (145, 130, 165),   # Lab majeur - Gris-violet crépusculaire
+        9: (255, 160, 185),   # La majeur - Rose / Rosé printanier
+        10: (85, 95, 110),    # Sib majeur - Gris acier sombre
+        11: (25, 45, 85),     # Si majeur - Bleu sombre, acier
+    },
+
+    "Rimski-Korsakov (Mineur)": {
+        0: (195, 200, 205),   # Do mineur - Blanc grisâtre / Gris pâle terne
+        1: (65, 40, 30),      # Do# mineur - Brun très sombre, terreux
+        2: (150, 125, 45),    # Ré mineur - Ocre terne / Jaune assombri
+        3: (20, 30, 75),      # Mib mineur - Bleu nuit profond, presque noir
+        4: (15, 45, 105),     # Mi mineur - Bleu saphir assourdi / Ardoise
+        5: (40, 105, 55),     # Fa mineur - Vert sombre, mousse terne
+        6: (75, 85, 75),      # Fa# mineur - Gris-vert sombre et sourd
+        7: (105, 95, 55),     # Sol mineur - Brun-olive terne
+        8: (95, 85, 110),     # Sol# mineur - Gris-violet sombre, cendré
+        9: (165, 105, 120),   # La mineur - Rose fané / Vieux rose grisâtre
+        10: (55, 60, 70),     # Sib mineur - Acier très sombre, plomb
+        11: (15, 25, 50),     # Si mineur - Bleu-noir métallique
+    }
 }

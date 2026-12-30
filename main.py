@@ -448,6 +448,8 @@ try:
 
         for note in notes_a_dessiner:
             data = notes_state[note]
+            if not data["active"] and data["energie"] == 0.0:
+                continue
 
             # 1. Enveloppe avec prise en compte de la pédale Sustain (CC 64)
             if data["active"]:

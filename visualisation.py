@@ -17,6 +17,8 @@ def calculer_volume_global(
     energie_brute = 0.0
     energie_ponderee = 0.0
     for note, data in notes_state.items():
+        if data["energie"] == 0.0:
+            continue
         energie_note = data["velocite"] * data["energie"]
         ratio_grave = max(0.0, min(1.0, (note_max - note) / plage_notes))
         energie_brute += energie_note
